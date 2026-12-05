@@ -392,8 +392,18 @@ function NativePaneContent({
     {
       client,
       serverId: pane.serverId,
+      workspaceId: pane.workspaceId,
       workspaceRoot,
       onOpenWorkspaceFile: openFile,
+      onOpenBrowserUrl:
+        bridge.getIsElectron?.() && bridge.openUrlInWorkspaceBrowser
+          ? (url) =>
+              bridge.openUrlInWorkspaceBrowser?.({
+                serverId: pane.serverId,
+                workspaceId: pane.workspaceId,
+                url,
+              })
+          : undefined,
     },
     child,
   );

@@ -80,6 +80,8 @@ A project's **`＋`** creates a workspace and opens a new Agent draft in the sel
 
 In the selected workspace, **新建 Agent** (New Agent) opens a draft. Send the first message to start the conversation. The **终端** (Terminal) and **文件** (File) tabs can also create or add resources. Browse files by directory or add them by relative path. New files are created inside existing directories and opened in Deck.
 
+On Paseo Desktop builds that support the in-app browser, choose **浏览器** (Browser) in the add panel. **新建浏览器** (New Browser) opens a blank tab in the selected split. Search by title or URL to add a page already open in that workspace. Pages opened in Paseo from a Deck conversation appear in its split, with background opens preserving the conversation's focus. Closing a browser tab in Deck leaves the page available in its original workspace.
+
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 
 Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. Archiving a workspace closes its Deck Tabs and automatically collapses any splits that become empty.

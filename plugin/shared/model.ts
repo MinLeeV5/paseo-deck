@@ -200,12 +200,13 @@ export function activateTab(board: Board, tabId: string): Board {
 export function addPane(
   board: Board,
   pane: Pane,
-  destination?: { groupId: string; newGroupId?: string },
+  destination?: { groupId: string; newGroupId?: string; background?: boolean },
 ): Board {
   const duplicate = board.panes.find(
     (item) => resourceKey(item) === resourceKey(pane),
   );
-  if (duplicate) return activateTab(board, duplicate.id);
+  if (duplicate)
+    return destination?.background ? board : activateTab(board, duplicate.id);
   if (destination?.newGroupId && board.groups.length >= MAX_SPLITS)
     throw new Error(SPLIT_LIMIT_MESSAGE);
   const groupId = destination?.groupId ?? board.groups[0].id;
@@ -231,7 +232,9 @@ export function addPane(
             ? {
                 ...group,
                 tabIds: [...group.tabIds, pane.id],
-                activeTabId: pane.id,
+                activeTabId: destination?.background
+                  ? (group.activeTabId ?? pane.id)
+                  : pane.id,
               }
             : group,
         ),

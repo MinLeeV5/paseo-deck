@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { FlatList, Icon } from "@getpaseo/plugin/client/ui";
@@ -54,6 +55,11 @@ import {
 } from "./picker-row-menu";
 import { workspaceFilePath } from "./workspace-file";
 import { usePickerConfirmation } from "./picker-confirmation";
+import {
+  browserTitle,
+  workspaceBrowserTabs,
+  type BrowserTabBridge,
+} from "./browser-tabs";
 
 const tabs = [
   {
@@ -80,7 +86,16 @@ const tabs = [
     add: "添加文件",
     existing: "搜索已有文件",
   },
+  {
+    mode: "browser",
+    label: "浏览器",
+    icon: "Globe",
+    create: "新建浏览器",
+    add: "添加浏览器",
+    existing: "搜索页面标题或网址",
+  },
 ] as const;
+const noBrowserSubscription = () => () => {};
 type ResourceMode = (typeof tabs)[number]["mode"];
 export type PickerMode = ResourceMode | "new" | "new-terminal" | "menu";
 export type PaneMenuAction = {
@@ -133,10 +148,12 @@ type ResourcePickerProps = {
   defaultWorkspaceId?: string;
   openedAgentDecks: ReadonlyMap<string, number>;
   openedResources: ReadonlyMap<string, number>;
+  browserTabs?: BrowserTabBridge;
   newSplit: boolean;
   onDestination(next: boolean): void;
   onOpen(target: Target, workspaceId: string, destination?: boolean): void;
   onTerminal(workspaceId: string): void;
+  onBrowser(workspaceId: string): void;
   onCreateWorkspace(input: WorkspaceCreation): Promise<void>;
   onCreateFile(workspaceId: string, path: string): Promise<void>;
   onArchive(
@@ -200,10 +217,12 @@ function WorkspaceResourcePicker({
   defaultWorkspaceId,
   openedAgentDecks,
   openedResources,
+  browserTabs,
   newSplit,
   onDestination,
   onOpen,
   onTerminal,
+  onBrowser,
   onCreateWorkspace,
   onCreateFile,
   onArchive,
@@ -219,7 +238,9 @@ function WorkspaceResourcePicker({
       ? "terminal"
       : initialMode === "file" || initialMode === "terminal"
         ? initialMode
-        : "agent",
+        : initialMode === "browser" && browserTabs
+          ? "browser"
+          : "agent",
   );
   const [compact, setCompact] = useState(false);
   const [workspaceId, setWorkspaceId] = useState(defaultWorkspaceId);
@@ -286,6 +307,31 @@ function WorkspaceResourcePicker({
       ? projects.find((entry) => entry.projectId === form.projectId)
       : undefined;
   const selectedTab = tabs.find((tab) => tab.mode === mode)!;
+  const availableTabs = browserTabs
+    ? tabs
+    : tabs.filter((tab) => tab.mode !== "browser");
+  const browserKey =
+    mode === "browser" && workspace && browserTabs
+      ? browserTabs.buildWorkspaceTabPersistenceKey({
+          serverId,
+          workspaceId: workspace.id,
+        })
+      : null;
+  const layoutStore = browserKey
+    ? browserTabs?.useWorkspaceLayoutStore
+    : undefined;
+  const browserStore = browserKey ? browserTabs?.useBrowserStore : undefined;
+  const browserLayout = useSyncExternalStore(
+    layoutStore?.subscribe ?? noBrowserSubscription,
+    () =>
+      browserKey
+        ? layoutStore?.getState().layoutByWorkspace[browserKey]
+        : undefined,
+  );
+  const browserRecords = useSyncExternalStore(
+    browserStore?.subscribe ?? noBrowserSubscription,
+    () => browserStore?.getState().browsersById,
+  );
   const isolation =
     isolationChoice ??
     (project?.projectKind === "git" ? "worktree" : "directory");
@@ -405,6 +451,7 @@ function WorkspaceResourcePicker({
         id,
       );
     else if (kind === "terminal") onTerminal(id);
+    else if (kind === "browser") onBrowser(id);
     else fileForm(true, parent);
   }
   async function archiveWorkspace(id: string) {
@@ -427,7 +474,7 @@ function WorkspaceResourcePicker({
   }
   function workspaceActions(id: string): PickerRowAction[] {
     return [
-      ...tabs.map((tab) => ({
+      ...availableTabs.map((tab) => ({
         label: tab.create,
         icon: tab.mode === "agent" ? "SquarePen" : tab.icon,
         disabled: tab.mode === "file" && !client?.createFileEntry,
@@ -436,7 +483,7 @@ function WorkspaceResourcePicker({
           newResource(tab.mode, id, ".");
         },
       })),
-      ...tabs.map((tab, index) => ({
+      ...availableTabs.map((tab, index) => ({
         label: `添加已有${tab.mode === "agent" ? " " : ""}${tab.label}`,
         icon: tab.icon,
         separator: index === 0,
@@ -519,6 +566,30 @@ function WorkspaceResourcePicker({
     openedResources.get(
       resourceKey({ serverId, workspaceId: workspace.id, target }),
     );
+  const browserRows: Result[] =
+    browserKey && browserTabs
+      ? workspaceBrowserTabs(browserTabs, browserLayout).flatMap(
+          ({ target }) => {
+            const record = browserRecords?.[target.browserId];
+            if (!record || !matches(`${record.title} ${record.url}`)) return [];
+            const title = browserTitle(record);
+            return [
+              {
+                kind: "option",
+                key: target.browserId,
+                icon: "Globe",
+                title,
+                subtitle:
+                  record.url === "about:blank" || record.url === title
+                    ? undefined
+                    : record.url,
+                deckNumber: deckOf(target),
+                target,
+              },
+            ];
+          },
+        )
+      : [];
   const rows: Row[] = !workspace
     ? []
     : mode === "agent"
@@ -588,21 +659,23 @@ function WorkspaceResourcePicker({
                 deckNumber: deckOf(target),
               };
             })
-        : (fileDirectory.data?.entries ?? [])
-            .filter((entry) => matches(`${entry.name} ${entry.path}`))
-            .map((entry): Result => {
-              const target = { kind: "file", path: entry.path } as const;
-              return {
-                key: entry.path,
-                kind: "option",
-                title: entry.name,
-                subtitle: entry.path,
-                icon: entry.kind === "directory" ? "Folder" : "FileCode2",
-                ...(entry.kind === "directory"
-                  ? { folder: entry.path }
-                  : { target, deckNumber: deckOf(target) }),
-              };
-            });
+        : mode === "browser"
+          ? browserRows
+          : (fileDirectory.data?.entries ?? [])
+              .filter((entry) => matches(`${entry.name} ${entry.path}`))
+              .map((entry): Result => {
+                const target = { kind: "file", path: entry.path } as const;
+                return {
+                  key: entry.path,
+                  kind: "option",
+                  title: entry.name,
+                  subtitle: entry.path,
+                  icon: entry.kind === "directory" ? "Folder" : "FileCode2",
+                  ...(entry.kind === "directory"
+                    ? { folder: entry.path }
+                    : { target, deckNumber: deckOf(target) }),
+                };
+              });
   const options = rows.filter((row): row is Result => row.kind === "option");
   const active = options.find((option) => option.key === selectedKey);
   function enterFolder(path: string) {
@@ -993,7 +1066,7 @@ function WorkspaceResourcePicker({
                       minWidth: 0,
                     }}
                   >
-                    {tabs.map((tab) => (
+                    {availableTabs.map((tab) => (
                       <Pressable
                         key={tab.mode}
                         accessibilityRole="tab"
@@ -1225,7 +1298,9 @@ function WorkspaceResourcePicker({
                           ? "正在读取文件…"
                           : needle
                             ? "没有匹配的资源"
-                            : `此 Workspace 暂无${mode === "agent" ? " Agent" : selectedTab.label}`}
+                            : mode === "browser"
+                              ? "此 Workspace 暂无已打开的浏览器标签页"
+                              : `此 Workspace 暂无${mode === "agent" ? " Agent" : selectedTab.label}`}
                       </Text>
                     }
                     renderItem={({ item }) =>

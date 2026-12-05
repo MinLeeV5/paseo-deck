@@ -104,6 +104,12 @@ import {
   type WorkspaceCreation,
 } from "./workspace-creation";
 import { workspaceFilePath } from "./workspace-file";
+import {
+  browserDestination,
+  browserTabBridge,
+  createDeckBrowserTab,
+  observeBrowserTabs,
+} from "./browser-tabs";
 
 const id = () =>
   `split-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
@@ -206,6 +212,10 @@ function HostBoard({
     retry: false,
     staleTime: Infinity,
   });
+  const browserTabs = useMemo(
+    () => browserTabBridge(bridge.data),
+    [bridge.data],
+  );
   const directory = useDirectory(
       host.id,
       routeActive,
@@ -532,12 +542,30 @@ function HostBoard({
       );
     if (target.kind === "file")
       return target.path.split("/").filter(Boolean).pop() ?? target.path;
+    if (target.kind === "browser") return "浏览器";
     return target.kind === "files"
       ? "文件"
       : target.kind === "working_diff"
         ? "更改"
         : "子 Agent";
   }, []);
+  const buildPane = useCallback(
+    (target: Target, workspaceId: string, sourceName?: string): Pane => {
+      const workspace = directoryRef.current?.workspaces.find(
+        (item) => item.id === workspaceId,
+      );
+      return {
+        id: id(),
+        serverId: host.id,
+        workspaceId,
+        workspaceName:
+          sourceName ?? (workspace ? workspaceLabel(workspace) : workspaceId),
+        title: titleFor(target),
+        target,
+      };
+    },
+    [host.id, titleFor],
+  );
   const openTarget = useCallback(
     (
       target: Target,
@@ -551,18 +579,7 @@ function HostBoard({
         const parsed = targetSchema.parse(target);
         if (bridge.data && !bridge.data.hasPanel(parsed.kind))
           throw new Error(`当前 Paseo 尚未注册 ${parsed.kind} 面板。`);
-        const workspace = directoryRef.current?.workspaces.find(
-          (item) => item.id === workspaceId,
-        );
-        const pane: Pane = {
-          id: id(),
-          serverId: host.id,
-          workspaceId,
-          workspaceName:
-            sourceName ?? (workspace ? workspaceLabel(workspace) : workspaceId),
-          title: titleFor(parsed),
-          target: parsed,
-        };
+        const pane = buildPane(parsed, workspaceId, sourceName);
         const duplicate = boardRef.current.panes.find(
           (item) => resourceKey(item) === resourceKey(pane),
         );
@@ -589,27 +606,130 @@ function HostBoard({
           newSplit ? null : current ? targetGroup.id : null,
         );
         setPicker(null);
+        return true;
       } catch (error) {
         toast.error(errorMessage(error));
+        return false;
       }
     },
-    [bridge.data, host.id, titleFor, setBoard, groupOf, toast],
+    [bridge.data, buildPane, setBoard, groupOf, toast],
   );
   const chooseTarget = useCallback(
     (target: Target, workspaceId: string, destination?: boolean) => {
       const current = pickerRef.current;
-      if (current)
-        openTarget(
-          target,
-          workspaceId,
-          current.groupId,
-          destination ?? current.newSplit,
-          undefined,
-          current.splitDirection,
-        );
+      if (!current) return false;
+      if (
+        target.kind === "browser" &&
+        browserTabs &&
+        !browserTabs.useBrowserStore.getState().browsersById[target.browserId]
+      ) {
+        toast.error("此浏览器标签页已关闭。");
+        return false;
+      }
+      return openTarget(
+        target,
+        workspaceId,
+        current.groupId,
+        destination ?? current.newSplit,
+        undefined,
+        current.splitDirection,
+      );
     },
-    [openTarget],
+    [openTarget, browserTabs, toast],
   );
+  const createBrowser = useCallback(
+    (workspaceId: string) => {
+      const selected = pickerRef.current;
+      if (!selected || !browserTabs) return;
+      if (selected.newSplit && boardRef.current.groups.length >= MAX_SPLITS) {
+        toast.error(SPLIT_LIMIT_MESSAGE);
+        return;
+      }
+      const workspaceKey = browserTabs.buildWorkspaceTabPersistenceKey({
+        serverId: host.id,
+        workspaceId,
+      });
+      if (!workspaceKey) return;
+      try {
+        createDeckBrowserTab(browserTabs, workspaceKey, (target) =>
+          chooseTarget(target, workspaceId),
+        );
+      } catch (error) {
+        toast.error(errorMessage(error));
+      }
+    },
+    [browserTabs, chooseTarget, host.id, toast],
+  );
+  useEffect(() => {
+    if (!browserTabs || !routeActive) return;
+    return observeBrowserTabs(
+      browserTabs,
+      host.id,
+      () =>
+        new Set(
+          boardRef.current.panes
+            .filter((pane) => pane.serverId === host.id)
+            .map((pane) => pane.workspaceId),
+        ),
+      (target, workspaceId, background) => {
+        if (!routeActiveRef.current) return;
+        const groupId = browserDestination(
+          boardRef.current,
+          host.id,
+          workspaceId,
+          visibleGroup ?? groupFocus,
+        );
+        if (!groupId) return;
+        if (background) {
+          const pane = buildPane(target, workspaceId);
+          setBoard((current) =>
+            addPane(current, pane, { groupId, background }),
+          );
+        } else {
+          openTarget(target, workspaceId, groupId);
+        }
+      },
+    );
+  }, [
+    browserTabs,
+    routeActive,
+    host.id,
+    visibleGroup,
+    groupFocus,
+    buildPane,
+    setBoard,
+    openTarget,
+  ]);
+  useEffect(() => {
+    if (!browserTabs) return;
+    const store = browserTabs.useBrowserStore;
+    const pruneClosedBrowsers = ({
+      browsersById,
+    }: ReturnType<typeof store.getState>) => {
+      setBoard((current) => {
+        const closed = current.panes.filter(
+          (pane) =>
+            pane.target.kind === "browser" &&
+            !browsersById[pane.target.browserId],
+        );
+        return closed.reduce((next, pane) => removeTab(next, pane.id), current);
+      });
+    };
+    if (store.persist?.hasHydrated() !== false)
+      pruneClosedBrowsers(store.getState());
+    const stopHydration = store.persist?.onFinishHydration(pruneClosedBrowsers);
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (
+        state.browsersById !== previous.browsersById &&
+        store.persist?.hasHydrated() !== false
+      )
+        pruneClosedBrowsers(state);
+    });
+    return () => {
+      stopHydration?.();
+      unsubscribe();
+    };
+  }, [browserTabs, setBoard]);
   const createAgent = useCallback(() => {
     const groupId = visibleGroup ?? groupFocus;
     const group = boardRef.current.groups.find((item) => item.id === groupId);
@@ -2060,7 +2180,7 @@ function HostBoard({
                   />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="添加 Agent、终端或文件"
+                    accessibilityLabel="添加资源"
                     onPress={() => showPicker(group.id)}
                     style={{
                       paddingHorizontal: 14,
@@ -2072,7 +2192,7 @@ function HostBoard({
                     <Text
                       style={{ fontSize: 12, color: colors.foregroundMuted }}
                     >
-                      添加 Agent、终端或文件
+                      添加资源
                     </Text>
                   </Pressable>
                 </View>
@@ -2235,10 +2355,12 @@ function HostBoard({
         defaultWorkspaceId={active?.workspaceId}
         openedAgentDecks={openedAgentDecks}
         openedResources={openedResources}
+        browserTabs={browserTabs}
         newSplit={picker!.newSplit}
         onDestination={updateDestination}
         onOpen={chooseTarget}
         onTerminal={createTerminal}
+        onBrowser={createBrowser}
         onCreateWorkspace={createWorkspace}
         onCreateFile={createFile}
         onArchive={archiveAgent}

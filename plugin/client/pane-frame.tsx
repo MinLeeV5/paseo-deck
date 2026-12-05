@@ -280,7 +280,12 @@ const Tab = memo(function Tab(props: TabProps) {
     }),
     [nativeTabId, pane.target, pane.state],
   );
-  if (pane.target.kind !== "agent" && pane.target.kind !== "draft")
+  const browser = pane.target.kind === "browser";
+  if (
+    pane.target.kind !== "agent" &&
+    pane.target.kind !== "draft" &&
+    !(browser && bridge.hasPanel("browser"))
+  )
     return <TabButton {...props} />;
 
   // Use the same descriptor as native tabs: it observes attention, permissions
@@ -296,11 +301,13 @@ const Tab = memo(function Tab(props: TabProps) {
           <TabButton
             {...props}
             title={
-              presentation.titleState === "ready" && presentation.label
+              presentation.titleState === "ready" &&
+              presentation.label &&
+              !(browser && presentation.label === "about:blank")
                 ? presentation.label
                 : props.title
             }
-            statusBucket={presentation.statusBucket}
+            statusBucket={browser ? null : presentation.statusBucket}
           />
         )}
       </bridge.WorkspaceTabPresentationResolver>

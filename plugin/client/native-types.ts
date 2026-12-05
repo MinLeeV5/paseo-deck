@@ -5,6 +5,7 @@ import type { WorkspaceBridge } from "./workspace-types";
 import type { TabMenuBridge } from "./tab-menu-types";
 import type { Directory } from "./directory";
 import type { ForkNavigationBridge } from "./fork-navigation";
+import type { BrowserTabSources } from "./browser-tabs";
 
 export type NativeStatusBucket =
   | "needs_input"
@@ -60,7 +61,8 @@ export interface ProjectIconTarget {
 export interface NativeBridge
   extends WorkspaceBridge,
     TabMenuBridge,
-    ForkNavigationBridge {
+    ForkNavigationBridge,
+    Partial<BrowserTabSources> {
   WorkspaceTabPresentationResolver: ComponentType<{
     tab: NativePaneInput["tab"];
     serverId: string;
@@ -112,7 +114,9 @@ export interface NativeBridge
   AssistantFileLinkResolverProvider: ComponentType<{
     client: unknown;
     serverId: string;
+    workspaceId: string;
     workspaceRoot?: string;
+    onOpenBrowserUrl?(url: string): void;
     onOpenWorkspaceFile(request: {
       path: string;
       lineStart?: number;
@@ -201,4 +205,9 @@ export interface NativeBridge
   }>;
   buildWorkspacePaneContentModel(input: NativePaneInput): unknown;
   hasPanel(kind: string): boolean;
+  openUrlInWorkspaceBrowser?(input: {
+    serverId: string;
+    workspaceId: string;
+    url: string;
+  }): void;
 }

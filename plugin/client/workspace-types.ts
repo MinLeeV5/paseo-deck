@@ -171,7 +171,9 @@ export interface WorkspaceBridge {
     [key: string]: unknown;
   };
   getIsElectron?(): boolean;
-  createWorkspaceBrowser?(input: { initialUrl: string }): { browserId: string };
+  createWorkspaceBrowser?(input?: { initialUrl: string }): {
+    browserId: string;
+  };
 }
 export type SplitPluginContextValue = {
   pane: Pane;
