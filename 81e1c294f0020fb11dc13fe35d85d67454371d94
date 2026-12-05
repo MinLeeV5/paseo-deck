@@ -1,0 +1,93 @@
+plugin/client/pane-frame.tsx
+  a10c06ac7888c711 283-288,304-306,310
+README.md
+  a10c06ac7888c711 83-84
+plugin/shared/bridge.ts
+  a10c06ac7888c711 78-82
+plugin/shared/model.ts
+  a10c06ac7888c711 203,208-209,235-237
+plugin/client/resource-picker.tsx
+  a10c06ac7888c711 310-334,454,477,486,569-579,581,583-592,662-676
+README.zh-CN.md
+  a10c06ac7888c711 83-84
+tools/browser-tabs.test.mjs
+  a10c06ac7888c711 1-206
+plugin/client/browser-tabs.ts
+  a10c06ac7888c711 1-64,70,86,89-97,104-208
+plugin/client/native-pane.tsx
+  a10c06ac7888c711 395,398-406
+plugin/client/board.tsx
+  a10c06ac7888c711 107-112,215-218,545,552-568,582,609,612,615,620-655,657-659,661,663-732,2183,2195,2358,2363
+plugin/client/workspace-types.ts
+  a10c06ac7888c711 174-176
+plugin/client/native-types.ts
+  a10c06ac7888c711 8,64-65,117,119,208-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.1",
+  "base_commit_sha": "81e1c294f0020fb11dc13fe35d85d67454371d94",
+  "prompts": {
+    "4eb9ac031b0a155b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1fd07-6120-7232-a064-6d2e7bf34d14",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 128,
+      "total_deletions": 55,
+      "accepted_lines": 93,
+      "overriden_lines": 0,
+      "token_usage": {
+        "input_tokens": 108184,
+        "output_tokens": 17813,
+        "cache_read_tokens": 1600384,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "a10c06ac7888c711": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a246dd-e68f-7681-96f2-99148a807da9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 663,
+      "total_deletions": 108,
+      "accepted_lines": 609,
+      "overriden_lines": 15,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/37bdb07a17decf00ecd67ad1d06259cfb708ecae96ee4e829ae7cba969fdfedd",
+      "token_usage": {
+        "input_tokens": 237112,
+        "output_tokens": 55315,
+        "cache_read_tokens": 13105280,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "c412502840656f2f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f6e3-7ba0-78f3-b22d-b0877e011ecc",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 4955,
+      "total_deletions": 0,
+      "accepted_lines": 4955,
+      "overriden_lines": 0,
+      "token_usage": {
+        "input_tokens": 1006828,
+        "output_tokens": 366328,
+        "cache_read_tokens": 110739712,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
