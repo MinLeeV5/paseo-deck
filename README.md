@@ -5,9 +5,9 @@
 <p align="center"><strong>Agents, terminals, and files across workspaces, in one Paseo window.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.2.2"><img src="https://img.shields.io/badge/version-v1.2.2-1f6feb" alt="Version v1.2.2" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/version-v1.3.0-1f6feb" alt="Version v1.3.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 or later" /></a>
-  <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web-2DA44E" alt="Desktop and Web" /></a>
+  <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="Desktop, Web, and mobile" /></a>
 </p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
@@ -38,7 +38,7 @@ _Screenshots show the current Paseo Deck interface in isolated demo workspaces._
 
 ## Get started
 
-Requires **Paseo daemon and client 0.13.0+**, with Git available on the daemon host. Supports the desktop app and Web client.
+Requires **Paseo daemon and client 0.13.0+**, with Git available on the daemon host. The mobile view uses newer plugin settings and UI capabilities.
 
 In **Settings → Plugins**, enable plugins on the target daemon. Paste the following into **Plugin source**, then select **Install plugin**:
 
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 The `:plugin` suffix selects the plugin directory inside the repository. Paseo downloads the source; no manual clone or dependency installation is needed.
 
-Releases use Semantic Versioning and matching Git tags. To select **v1.2.2** for the initial installation:
+Releases use Semantic Versioning and matching Git tags. To select **v1.3.0** for the initial installation:
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.2.2
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.3.0
 ```
 
 Open **Paseo Deck** in the sidebar, or search for **Paseo Deck** in the Command Center (`⌘K` / `Ctrl+K`). Plugin ID: `paseo-deck`. Current plugin menu labels are in Simplified Chinese.
@@ -95,6 +95,18 @@ The add panel starts with the current split selected and remembers your last spl
 Clicking a subagent in a Deck conversation opens it as a Tab in that conversation's split, including provider subagents and children in another workspace on the same host. The parent stays open. If the child is already in another split, its Tab moves into the source split.
 
 ![Project and workspace tree alongside the selected workspace's Agents](assets/add-tab.png)
+
+## Mobile Deck
+
+Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. Tap **添加** to select existing resources across workspaces. Cards are grouped by resource type. They use the Paseo project icon and show **Project / Workspace** under the resource title. The mobile card list is saved on the selected host and shared by clients connected to that host.
+
+Tap an Agent card to continue the same conversation in a drawer. Deck uses Paseo's full composer and shared draft when the client exports `AgentChat`. Compatible mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The card's **⋯** menu includes **打开原会话** (Open original conversation).
+
+On mobile Web, resource drawers open at nearly full height, with the source and actions at the top. Scroll to the top of a conversation to load older messages automatically.
+
+Terminal cards send input to the existing session and refresh its output. File cards can edit and save UTF-8 text up to 1 MB, with version checks on save.
+
+To bring along a desktop browser page, choose **添加链接到移动 Deck** in its Deck tab menu, or add its HTTP(S) URL in the mobile picker. The drawer opens the page in the device browser.
 
 ## Add from native Paseo pages
 
@@ -164,7 +176,7 @@ These actions remain available in **`···`** when narrow splits hide their too
 
 Open **`··· → 插件 → 按钮显示设置`** to choose which plugin buttons stay outside the menu. Defaults use the current workspace's first three available buttons. Selected buttons move into the menu when space is limited; unavailable workspace contributions are labeled.
 
-Layouts and toolbar preferences are saved **per host on the current client**. They do not sync between clients. Agent messages, files, terminals, and scripts continue through Paseo's existing host and provider connections.
+Desktop layouts and toolbar preferences are saved **per host on the current client**. Mobile cards are saved on the selected host. Agent messages, files, terminals, and scripts continue through Paseo's existing host and provider connections.
 
 ![Plugin button preferences in Paseo Deck](assets/button-settings.png)
 
@@ -189,7 +201,7 @@ On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindi
 ## Scope and compatibility
 
 - One selected host, up to **8 splits**, with no limit on resource Tabs. The add panel reads up to 200 Agents and 200 workspaces.
-- Tested with matching daemon/client builds of **0.13.0, 0.14.0, and 0.15.4**, including the 0.15.4 Electron app on macOS. Native iOS/Android clients are not supported and do not show the Deck sidebar entry.
+- Desktop splits were tested with matching daemon/client builds of **0.13.0, 0.14.0, and 0.15.4**, including the 0.15.4 Electron app on macOS.
 - **0.16.0**: full bridge resolution, plugin compilation, Web native Agent panels, and menu shortcut blocking verified. See the [compatibility review](COMPATIBILITY-0.16.md) for changes, proposed additions, and test boundaries.
 - This experimental plugin reuses **private Paseo UI components** without modifying application files. Future app builds may require a compatibility update; an unsupported build displays an error.
 - Third-party panels keep their own behavior and requirements. GitLens, conversation bookmarks, and Keep awake were exercised; this does not establish compatibility with every plugin.

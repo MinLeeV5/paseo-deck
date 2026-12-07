@@ -1,0 +1,1553 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="color-scheme" content="dark light">
+    <title>Deck 移动端交互原型</title>
+    <style>
+      :root {
+        --screen: #121821;
+        --surface: #1a2330;
+        --surface-hover: #222e3e;
+        --sheet: #181f2a;
+        --line: #303c4e;
+        --line-strong: #506178;
+        --text: #f1f5fc;
+        --muted: #abb9ce;
+        --quiet: #92a4bd;
+        --accent: #afcaff;
+        --accent-ink: #14243a;
+        --accent-surface: #263852;
+        --good: #91dcc4;
+        --warning: #ffd197;
+        --mono: "SF Mono", Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+        --ease: cubic-bezier(.2, .75, .25, 1);
+        --touch: 3rem;
+        --gutter: 1.125rem;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        font-family: var(--sans);
+        color: var(--text);
+        background: var(--screen);
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body { margin: 0; overflow: hidden; }
+      h1, h2, h3, p { margin: 0; }
+      button, input, select, textarea { font: inherit; color: inherit; }
+      button { border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+      button:disabled { cursor: default; }
+      button, input, select, textarea, [tabindex] { -webkit-tap-highlight-color: transparent; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      ::placeholder { color: var(--quiet); opacity: 1; }
+      ::selection { color: var(--accent-ink); background: var(--accent); }
+      .icon-bank { position: absolute; width: 0; height: 0; overflow: hidden; }
+      .icon { width: 1.125rem; height: 1.125rem; flex: 0 0 auto; vertical-align: middle; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+      .ellipsize { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .review-rail { display: none; }
+
+      .device {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: var(--usable-height, 100dvh);
+        overflow: hidden;
+        background: var(--screen);
+        color-scheme: dark;
+      }
+      .system-bar, .home-bar { display: none; }
+      .board { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-top: var(--safe-top); }
+      .app-bar {
+        display: flex;
+        align-items: center;
+        gap: .625rem;
+        padding: 1rem var(--gutter) .9375rem;
+      }
+      .brand-image { flex: 0 0 auto; display: block; width: 2.75rem; height: 2.75rem; }
+      .app-brand-copy { min-width: 0; flex: 1; }
+      .app-title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .45rem;
+        font-family: "Avenir Next", var(--sans);
+        font-size: 1.75rem;
+        line-height: 1.04;
+        font-weight: 750;
+        letter-spacing: -.05em;
+      }
+      .sample-label { color: var(--quiet); font: 500 .6875rem/1.4 var(--sans); letter-spacing: 0; }
+      .board-count { margin-top: .375rem; font-size: .75rem; line-height: 1.4; color: var(--muted); }
+      .primary, .secondary {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        gap: .5rem;
+        min-height: var(--touch);
+        border: 1px solid transparent;
+        border-radius: .875rem;
+        padding: .55rem .875rem;
+        font-size: .875rem;
+        font-weight: 650;
+        line-height: 1.3;
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+      .primary { background: var(--accent); color: var(--accent-ink); }
+      .primary:not(:disabled):hover { background: #c6daff; }
+      .primary:not(:disabled):active { background: #89b0fa; }
+      .primary:disabled { background: #2a374a; color: #a0b1c8; }
+      .secondary { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
+      .secondary:hover, .secondary:active { background: var(--surface-hover); }
+      .icon-button {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        width: var(--touch);
+        height: var(--touch);
+        padding: 0;
+        border-radius: .875rem;
+        color: var(--muted);
+        transition: background 150ms ease, color 150ms ease;
+      }
+      .icon-button:hover:not(:disabled), .icon-button:active:not(:disabled) { background: var(--surface-hover); color: var(--text); }
+      .icon-button:disabled { color: #62758f; }
+      .filters {
+        display: grid;
+        grid-template-columns: repeat(var(--filter-count, 5), minmax(0, 1fr));
+        gap: .375rem;
+        padding: 0 var(--gutter) .6875rem;
+      }
+      .filter {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-height: var(--touch);
+        min-width: 0;
+        padding: .25rem .125rem;
+        border: 1px solid transparent;
+        border-radius: .75rem;
+        color: var(--muted);
+        font-size: .8125rem;
+        font-weight: 560;
+        transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+      }
+      .filter:hover, .filter:active { background: var(--surface-hover); color: var(--text); }
+      .filter[aria-pressed="true"] { color: #d8e6ff; background: var(--accent-surface); border-color: #435c80; font-weight: 680; }
+      .card-scroll, .sheet-scroll, .picker-list {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: #42536b transparent;
+        scroll-padding: .7rem 0;
+      }
+      .card-scroll {
+        padding: .0625rem var(--gutter) calc(1rem + var(--safe-bottom) + var(--home-clearance, 0px));
+      }
+      .card-group + .card-group { margin-top: .9375rem; }
+      .group-title {
+        display: flex;
+        align-items: center;
+        gap: .4375rem;
+        margin-bottom: .375rem;
+        padding: .1875rem .125rem;
+        color: var(--muted);
+        font-size: .75rem;
+        font-weight: 620;
+        line-height: 1.4;
+      }
+      .group-title .icon { width: .875rem; height: .875rem; color: var(--type-fg); }
+      .group-count { margin-left: auto; color: var(--quiet); font: 500 .6875rem/1 var(--mono); }
+      [data-kind="agent"] { --type-fg: #b9d1ff; --type-bg: #293d5b; }
+      [data-kind="terminal"] { --type-fg: #a6e4cd; --type-bg: #223e3e; }
+      [data-kind="file"] { --type-fg: #ffd8a7; --type-bg: #463729; }
+      [data-kind="browser"] { --type-fg: #d4c8ff; --type-bg: #37334f; }
+      .card-stack { display: grid; gap: .4375rem; }
+      .resource-card {
+        position: relative;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .625rem;
+        width: 100%;
+        min-height: 3.875rem;
+        border: 1px solid var(--line);
+        border-radius: .9375rem;
+        padding: .625rem .6875rem;
+        background: var(--surface);
+        text-align: left;
+        transition: border-color 160ms ease, background 160ms ease;
+      }
+      .resource-card:hover, .resource-card:active { background: var(--surface-hover); border-color: var(--line-strong); }
+      .resource-card[data-kind="agent"] { min-height: 5rem; align-items: start; }
+      .resource-card[data-kind="agent"] .project-icon { margin-top: .0625rem; }
+      .resource-card[data-kind="agent"] .card-chevron { align-self: center; }
+      .type-icon, .project-icon {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: .6875rem;
+        color: var(--type-fg);
+        background: var(--type-bg);
+      }
+      .project-icon {
+        overflow: hidden;
+        color: var(--good);
+        background: #243738;
+        font: 700 1rem/1 "Avenir Next", var(--sans);
+      }
+      .project-icon[data-project="deck"] { background: #26354b; }
+      .project-icon img { width: 100%; height: 100%; object-fit: contain; }
+      .card-heading { display: flex; align-items: baseline; justify-content: space-between; gap: .375rem; }
+      .card-title { color: var(--text); font-size: .9375rem; font-weight: 660; line-height: 1.45; }
+      .resource-meta, .resource-origin {
+        display: flex;
+        align-items: baseline;
+        min-width: 0;
+        gap: .3125rem;
+      }
+      .resource-meta { color: var(--muted); font-size: .75rem; line-height: 1.4; }
+      .resource-origin { flex: 0 0 auto; max-width: 100%; }
+      .origin-divider { flex: 0 0 auto; color: var(--quiet); }
+      .origin-workspace { color: var(--text); font-weight: 630; }
+      .card-note { margin-top: .1875rem; color: var(--muted); font-size: .8125rem; line-height: 1.45; }
+      .card-chevron { width: .9375rem; height: .9375rem; color: var(--quiet); }
+      .card-status {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: .25rem;
+        color: var(--muted);
+        font-size: .6875rem;
+        line-height: 1.3;
+        white-space: nowrap;
+      }
+      .card-status[data-tone="attention"] { color: var(--warning); }
+      .card-status[data-tone="running"] { color: var(--good); }
+      .card-status .icon { width: .6875rem; height: .6875rem; }
+      .empty {
+        padding: 2.5rem .75rem;
+        font-size: .875rem;
+        line-height: 1.6;
+        text-align: center;
+        color: var(--muted);
+      }
+
+      .overlay { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+      .overlay.is-open { pointer-events: auto; }
+      .scrim { position: absolute; inset: 0; background: rgb(4 8 15 / 66%); opacity: 0; transition: opacity 230ms ease; }
+      .overlay.is-open .scrim { opacity: 1; }
+      .sheet {
+        position: absolute;
+        inset: max(2.625rem, calc(var(--safe-top) + .75rem)) 0 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid #3a485d;
+        border-bottom: 0;
+        border-radius: 1.625rem 1.625rem 0 0;
+        background: var(--sheet);
+        box-shadow: 0 -1rem 3rem #03070d55;
+        transform: translateY(103%);
+        transition: transform 280ms var(--ease);
+      }
+      .mock-chrome .sheet { top: 4.5rem; }
+      .overlay.is-open .sheet { transform: translateY(var(--drag-y, 0px)); }
+      .overlay.is-full .sheet { top: var(--safe-top); border-radius: 0; }
+      .mock-chrome .overlay.is-full .sheet { top: 2.375rem; border-radius: 1.15rem 1.15rem 0 0; }
+      .overlay.is-dragging .sheet { transition: none; }
+      .handle {
+        display: grid;
+        flex: 0 0 2.75rem;
+        place-items: start center;
+        width: 100%;
+        padding: .625rem 0 0;
+        touch-action: none;
+        cursor: grab;
+      }
+      .handle span { width: 2.25rem; height: .25rem; border-radius: 1rem; background: #66788e; }
+      .handle:hover span, .handle:active span { background: var(--accent); }
+      .handle:focus-visible { outline-offset: -3px; }
+      .sheet-head {
+        position: relative;
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: .5625rem;
+        min-height: 3.625rem;
+        padding: 0 .625rem .6875rem var(--gutter);
+        border-bottom: 1px solid var(--line);
+      }
+      .sheet-head .icon-button { border: 1px solid var(--line); }
+      .sheet-head .back-to-agent { margin-left: -.45rem; }
+      .sheet-title-copy { flex: 1; min-width: 0; }
+      .sheet-title { font-size: 1rem; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+      .sheet-subtitle { color: var(--muted); font-size: .75rem; line-height: 1.4; }
+      .sheet-layout { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+      .sheet-footer {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: space-between;
+        gap: .625rem;
+        padding: .6875rem var(--gutter) calc(.6875rem + var(--safe-bottom) + var(--home-clearance, 0px));
+        border-top: 1px solid var(--line);
+        background: var(--sheet);
+      }
+
+      .picker-tools { padding: .625rem 0 .25rem; }
+      .picker-tools .filters { --filter-count: 4; padding-bottom: .5625rem; }
+      .picker-controls { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: .5rem; padding: 0 var(--gutter); }
+      .field {
+        display: flex;
+        align-items: center;
+        gap: .4375rem;
+        min-width: 0;
+        min-height: var(--touch);
+        padding: 0 .625rem;
+        border: 1px solid var(--line-strong);
+        border-radius: .75rem;
+        color: var(--muted);
+        background: var(--screen);
+      }
+      .field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+      .field input, .field select {
+        width: 100%;
+        min-width: 0;
+        min-height: var(--touch);
+        border: 0;
+        padding: 0;
+        outline: 0;
+        color: var(--text);
+        background: transparent;
+        font-size: 1rem;
+      }
+      .field select { appearance: none; color: var(--muted); cursor: pointer; font-size: .875rem; }
+      .field .icon { width: .9375rem; height: .9375rem; }
+      .picker-hint { padding: .6875rem var(--gutter) .125rem; font-size: .75rem; line-height: 1.5; color: var(--muted); }
+      .picker-list { padding: .375rem var(--gutter) .75rem; }
+      .picker-project + .picker-project { margin-top: .875rem; }
+      .picker-project-title, .picker-workspace-title { display: flex; align-items: center; gap: .5rem; }
+      .picker-project-title { margin-bottom: .375rem; font-size: .8125rem; font-weight: 700; }
+      .picker-project-title .project-icon { width: 1.5rem; height: 1.5rem; border-radius: .4375rem; font-size: .75rem; }
+      .picker-workspace {
+        margin-left: .6875rem;
+        border-left: 1px solid var(--line-strong);
+        padding-left: .6875rem;
+      }
+      .picker-workspace + .picker-workspace { padding-top: .4375rem; }
+      .picker-workspace-title { margin-bottom: .375rem; color: var(--muted); font-size: .75rem; font-weight: 630; }
+      .picker-workspace-title .icon { width: .875rem; height: .875rem; }
+      .picker-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: .625rem;
+        width: 100%;
+        min-height: 4.125rem;
+        margin-bottom: .4375rem;
+        border: 1px solid var(--line);
+        border-radius: .875rem;
+        padding: .5rem .625rem;
+        text-align: left;
+        background: var(--surface);
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+      .picker-row:not(:disabled):hover, .picker-row:not(:disabled):active { background: var(--surface-hover); }
+      .picker-row[aria-pressed="true"] { border-color: #809ed0; background: var(--accent-surface); }
+      .picker-name { font-size: .875rem; font-weight: 650; line-height: 1.5; }
+      .picker-information { color: var(--muted); font-size: .75rem; line-height: 1.5; }
+      .check-box { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid #788ca6; border-radius: .375rem; }
+      .check-box .icon { visibility: hidden; width: .875rem; height: .875rem; }
+      .picker-row[aria-pressed="true"] .check-box { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+      .picker-row[aria-pressed="true"] .check-box .icon { visibility: visible; }
+      .already-added, .pick-count { color: var(--muted); font-size: .8125rem; }
+
+      .chat-log {
+        display: flex;
+        flex-direction: column;
+        padding: .875rem var(--gutter) 1.125rem;
+        gap: 1.25rem;
+      }
+      .chat-date { align-self: center; color: var(--quiet); font-size: .75rem; line-height: 1.4; }
+      .message { flex: 0 0 auto; max-width: 100%; overflow-wrap: anywhere; }
+      .message[data-author="user"] { align-self: flex-end; max-width: 87%; }
+      .message-label { display: flex; align-items: center; gap: .4375rem; margin-bottom: .4375rem; color: var(--muted); font-size: .75rem; }
+      .message[data-author="user"] .message-label { justify-content: flex-end; }
+      .message-avatar { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: .4375rem; background: var(--type-bg); color: var(--type-fg); }
+      .message-avatar .icon { width: .875rem; height: .875rem; }
+      .message-text { font-size: 1rem; line-height: 1.65; white-space: pre-wrap; }
+      .message[data-author="user"] .message-text { padding: .625rem .8125rem; border: 1px solid #3b5274; border-radius: .9375rem .9375rem .25rem .9375rem; background: var(--accent-surface); }
+      .message-file {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        max-width: 100%;
+        min-height: var(--touch);
+        margin-top: .625rem;
+        border: 1px solid var(--line-strong);
+        border-radius: .75rem;
+        padding: 0 .625rem;
+        background: var(--surface);
+        color: var(--accent);
+        font-family: var(--mono);
+        font-size: .75rem;
+      }
+      .message-file:hover, .message-file:active { background: var(--surface-hover); }
+      .message-file .icon { width: .9375rem; height: .9375rem; }
+      .typing { color: var(--muted); font-size: .8125rem; }
+      .composer-wrap { padding: .625rem var(--gutter) calc(.625rem + var(--safe-bottom) + var(--home-clearance, 0px)); }
+      .composer {
+        overflow: hidden;
+        border: 1px solid var(--line-strong);
+        border-radius: 1rem;
+        padding: .625rem .625rem .4375rem;
+        background: var(--surface);
+      }
+      .composer:focus-within { border-color: var(--accent); }
+      .composer textarea {
+        display: block;
+        width: 100%;
+        min-height: 2.75rem;
+        max-height: 5.5rem;
+        border: 0;
+        padding: .0625rem .3125rem 0;
+        outline: 0;
+        resize: none;
+        background: transparent;
+        font-size: 1rem;
+        line-height: 1.5;
+      }
+      .composer-actions { display: flex; align-items: center; justify-content: space-between; gap: .375rem; }
+      .composer-model { display: flex; align-items: center; gap: .4375rem; padding-left: .3125rem; color: var(--muted); font-size: .75rem; }
+      .composer-model .icon { width: .875rem; height: .875rem; }
+      .send-button { width: var(--touch); min-width: var(--touch); padding: 0; }
+      .send-button .icon { width: 1.1875rem; height: 1.1875rem; }
+
+      .terminal-log { display: block; padding: .875rem var(--gutter); color: #d3e4f5; background: #0f151e; }
+      .terminal-log pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .8125rem/1.9 var(--mono); }
+      .term-command, .term-ok { color: var(--good); }
+      .term-muted { color: var(--quiet); }
+      .terminal-dock { padding: .5rem var(--gutter) calc(.625rem + var(--safe-bottom) + var(--home-clearance, 0px)); }
+      .terminal-keys { display: flex; gap: .5rem; margin-bottom: .5rem; }
+      .terminal-keys .secondary { padding: .25rem .625rem; font: .75rem/1.4 var(--mono); }
+      .terminal-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+      .terminal-input input { font-family: var(--mono); }
+      .terminal-input .field > span { color: var(--good); font-family: var(--mono); }
+
+      .file-view, .file-editor { background: #111821; }
+      .file-view { padding: .75rem .625rem .75rem .25rem; }
+      .file-view ol { margin: 0; padding: 0; list-style: none; counter-reset: line; }
+      .file-view li {
+        display: grid;
+        grid-template-columns: 2.5rem minmax(0, 1fr);
+        gap: .5rem;
+        min-height: 1.45rem;
+        counter-increment: line;
+        color: #dae5f9;
+        font: .75rem/1.9 var(--mono);
+      }
+      .file-view li::before { content: counter(line); text-align: right; color: var(--quiet); }
+      .file-view code { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .code-keyword { color: #cfbbff; }
+      .code-string { color: #a6e4cd; }
+      .code-number { color: #ffd197; }
+      .code-comment { color: var(--quiet); }
+      .file-editor {
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+        resize: none;
+        border: 0;
+        padding: .875rem var(--gutter);
+        font: 1rem/1.65 var(--mono);
+        color: var(--text);
+      }
+      .file-editor:focus-visible { outline-offset: -3px; }
+      .file-status { flex: 1; font-size: .75rem; color: var(--muted); }
+      .file-status[data-dirty="true"] { color: var(--warning); }
+      .file-actions { justify-content: flex-end; }
+
+      .address {
+        display: flex;
+        flex: 0 0 auto;
+        gap: .4375rem;
+        padding: .625rem var(--gutter);
+        border-bottom: 1px solid var(--line);
+      }
+      .address .field { flex: 1; }
+      .address .icon-button { border: 1px solid var(--line-strong); }
+      .browser-page { padding: 1.625rem var(--gutter); background: #eaf0fb; color: #1c2c46; }
+      .browser-page h3 { margin: 1.125rem 0 .625rem; font-size: 1.875rem; letter-spacing: -.035em; line-height: 1.2; }
+      .browser-page p { max-width: 26ch; font-size: .9375rem; line-height: 1.7; }
+      .page-brand { display: flex; align-items: center; gap: .5rem; font-size: .8125rem; font-weight: 700; color: #375687; }
+      .page-brand .brand-image { width: 1.875rem; height: 1.875rem; }
+      .page-link { margin-top: 1.25rem; color: #eff5ff; background: #294b83; }
+      .page-link:hover, .page-link:active { background: #183767; }
+      .browser-tools { justify-content: flex-start; }
+      .browser-tools .icon-button { border: 1px solid var(--line); }
+      .browser-info { margin-left: auto; color: var(--muted); font-size: .75rem; text-align: right; }
+      .browser-error { padding: .375rem var(--gutter); font-size: .8125rem; line-height: 1.5; color: var(--warning); }
+
+      .toast {
+        position: absolute;
+        z-index: 5;
+        right: var(--gutter);
+        bottom: calc(1rem + var(--safe-bottom) + var(--home-clearance, 0px));
+        left: var(--gutter);
+        display: flex;
+        align-items: center;
+        gap: .625rem;
+        min-height: 2.625rem;
+        padding: .5rem .875rem;
+        border: 1px solid #5c7798;
+        border-radius: .875rem;
+        color: var(--text);
+        background: #27374d;
+        box-shadow: 0 .65rem 1.5rem #03070d60;
+        font-size: .875rem;
+        pointer-events: none;
+      }
+      .toast .icon { color: var(--good); }
+
+      .mock-chrome .device { --home-clearance: 1.125rem; }
+      .mock-chrome .system-bar {
+        display: flex;
+        flex: 0 0 2.375rem;
+        align-items: center;
+        justify-content: space-between;
+        padding: .25rem 1.5rem 0;
+        color: #eff4ff;
+        font-size: .8125rem;
+        font-weight: 670;
+      }
+      .system-icons { display: flex; align-items: center; gap: .375rem; }
+      .system-icons .icon { width: .875rem; height: .875rem; }
+      .system-icons .battery { width: 1.1875rem; }
+      .mock-chrome .home-bar {
+        position: absolute;
+        z-index: 4;
+        inset: auto 0 .375rem;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+      }
+      .home-bar span { width: 7.5rem; height: .25rem; border-radius: 2rem; background: #dfe8fa; }
+
+      @media (min-width: 725px) and (min-height: 640px) {
+        :root:not(.clean-preview) { background: #e9eef5; }
+        :root:not(.clean-preview) .review {
+          display: grid;
+          grid-template-columns: minmax(13rem, 16rem) minmax(22rem, 24.625rem);
+          align-items: center;
+          justify-content: center;
+          gap: clamp(2rem, 9vw, 8.5rem);
+          min-height: 100dvh;
+          padding: 1.125rem 1.75rem;
+          background: radial-gradient(ellipse at 68% 48%, #f8faff 5%, #e9eef5 68%);
+        }
+        :root:not(.clean-preview) .device {
+          height: min(52.75rem, calc(100dvh - 2.25rem));
+          border: 1px solid #34435a;
+          border-radius: 2.125rem;
+          outline: .375rem solid #0f1621;
+          box-shadow: 0 1.8rem 5.5rem -1.8rem #304a7177;
+        }
+        :root:not(.clean-preview) .review-rail { display: block; color: #17243a; }
+        .review-brand { display: flex; align-items: center; gap: .5rem; margin-bottom: 1.25rem; font: 750 1.125rem/1 "Avenir Next", var(--sans); }
+        .review-brand .brand-image { width: 2.125rem; height: 2.125rem; }
+        .review-title { font-size: 2.0625rem; font-weight: 710; letter-spacing: -.035em; line-height: 1.15; }
+        .review-description { margin: .875rem 0 1.5rem; color: #485d78; font-size: .9375rem; line-height: 1.65; }
+        .scene-links { display: grid; gap: .375rem; }
+        .scene-link {
+          display: flex;
+          align-items: center;
+          gap: .625rem;
+          min-height: var(--touch);
+          border: 1px solid transparent;
+          border-radius: .75rem;
+          padding: .5rem .6875rem;
+          color: #354d6c;
+          font-size: .875rem;
+          text-align: left;
+          transition: background 150ms ease, border-color 150ms ease;
+        }
+        .scene-link:hover, .scene-link:active { background: #e1e9f5; }
+        .scene-link[aria-current="true"] { border-color: #b4c7e2; background: #f9fbff; color: #1c365c; font-weight: 700; }
+        .scene-link:focus-visible { outline-color: #3866a6; }
+        .scene-arrow { margin-left: auto; color: #597394; }
+        .review-note { margin-top: 1.25rem; color: #4d6380; font-size: .75rem; line-height: 1.6; }
+        .sample-label { display: none; }
+      }
+
+      @media (max-width: 350px) {
+        :root { --gutter: .75rem; }
+        .resource-card { gap: .4375rem; }
+        .card-heading { flex-wrap: wrap; row-gap: .0625rem; }
+        .picker-controls { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+      }
+      @media (max-height: 500px) {
+        .sheet { top: max(1.125rem, var(--safe-top)); }
+        .mock-chrome .sheet { top: 2.5rem; }
+        .app-bar { padding-top: .5rem; padding-bottom: .55rem; }
+        .composer textarea { min-height: 2rem; }
+        .chat-log { gap: .75rem; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="icon-bank" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="i-deck" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="13" y="4" width="8" height="6.5" rx="2"/><rect x="13" y="13.5" width="8" height="6.5" rx="2"/></symbol>
+        <symbol id="i-agent" viewBox="0 0 24 24"><path d="M7 15.5H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3.5M7 15.5v3l3.5-3H14"/><path d="M14.5 11h4a2.5 2.5 0 0 1 2.5 2.5V16a2.5 2.5 0 0 1-2.5 2.5H18v2l-2.6-2H14a2.5 2.5 0 0 1-2.5-2.5v-2.5a3 3 0 0 1 3-2.5Z"/></symbol>
+        <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9Zm0 0v6h6"/><path d="m10 12-2 2 2 2m4-4 2 2-2 2"/></symbol>
+        <symbol id="i-browser" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18m-14-2.5h.01m3 0h.01"/><path d="m11 16 4-4m-3 0h3v3"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+        <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+        <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.75"/><path d="m15 15 4 4"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+        <symbol id="i-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 8m0-12v5h-5"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="m8 16 8-8m-9 6-1 1a3.5 3.5 0 0 0 5 5l3-3m-4-10 3-3a3.5 3.5 0 0 1 5 5l-1 1"/></symbol>
+        <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 17v3m5-7v7m5-11v11m5-15v15" stroke-width="3"/></symbol>
+        <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0m-15 4a9 9 0 0 1 12 0m-9 4a4 4 0 0 1 6 0m-3 3h.01" stroke-width="2.4"/></symbol>
+        <symbol id="i-battery" viewBox="0 0 24 24"><rect x="1.5" y="6.5" width="19" height="11" rx="2"/><rect x="4" y="9" width="14" height="6" rx=".6" fill="currentColor" stroke="none"/><path d="M22.5 10v4"/></symbol>
+      </defs>
+    </svg>
+    <main class="review">
+      <aside class="review-rail" aria-label="原型场景">
+        <div class="review-brand"><img class="brand-image" data-brand alt="">Deck</div>
+        <h1 class="review-title">移动端交互原型</h1>
+        <p class="review-description">从卡片打开同一个资源，在抽屉里接着操作。</p>
+        <nav id="scene-links" class="scene-links" aria-label="快速切换场景"></nav>
+        <p class="review-note">使用示例数据。操作保留在当前预览。</p>
+      </aside>
+      <section class="device" aria-label="Deck 手机界面">
+        <div class="system-bar" aria-hidden="true">
+          <span>9:41</span>
+          <span id="system-icons" class="system-icons"></span>
+        </div>
+        <div id="board" class="board">
+          <header class="app-bar">
+            <img class="brand-image" data-brand alt="">
+            <div class="app-brand-copy">
+              <h1 class="app-title">Deck <span class="sample-label">原型</span></h1>
+              <p id="board-count" class="board-count"></p>
+            </div>
+            <button id="add-button" type="button" class="primary" data-action="add" aria-label="添加已有资源"></button>
+          </header>
+          <nav id="board-filters" class="filters" aria-label="卡片分类"></nav>
+          <div id="card-scroll" class="card-scroll">
+            <div id="groups"></div>
+          </div>
+        </div>
+        <div class="home-bar" aria-hidden="true"><span></span></div>
+        <div id="overlay" class="overlay" hidden inert>
+          <div class="scrim" data-action="dismiss"></div>
+          <section id="sheet" class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+            <button id="handle" type="button" class="handle" aria-label="全屏展开抽屉" aria-expanded="false"><span></span></button>
+            <header id="sheet-head" class="sheet-head"></header>
+            <div id="sheet-content" class="sheet-layout"></div>
+          </section>
+        </div>
+        <div id="announcer" class="sr-only" role="status" aria-live="polite"></div>
+        <div id="toast" class="toast" aria-hidden="true" hidden></div>
+      </section>
+    </main>
+    <script>
+      const kindLabels = { agent: "Agent", terminal: "终端", file: "文件", browser: "浏览器" };
+      const kinds = Object.keys(kindLabels);
+      const projects = {
+        deck: { name: "paseo-deck" },
+        relay: { name: "paseo-relay" },
+      };
+      const workspaces = {
+        "mobile-ui": { projectId: "deck", name: "mobile-ui" },
+        "main": { projectId: "deck", name: "main" },
+        "relay-dev": { projectId: "relay", name: "relay-dev" },
+      };
+      const resources = [
+        {
+          id: "layout", kind: "agent", title: "修整移动端布局", workspace: "mobile-ui",
+          detail: "Codex", model: "GPT-5.4", status: "待查看", tone: "attention",
+          note: "已把输入框移到键盘上方。",
+          prompt: "收起抽屉后保留草稿，回来还能接着写。",
+          reply: "已保留同一会话的草稿。抽屉收起时，Agent 可以继续运行。",
+          file: "drawer",
+        },
+        {
+          id: "reconnect", kind: "agent", title: "检查终端重连", workspace: "relay-dev",
+          detail: "Claude Code", model: "Claude Code", status: "运行中", tone: "running",
+          note: "正在检查重连后的输出恢复。",
+          prompt: "检查手机切换网络后能不能回到同一个终端。",
+          reply: "已经在对照连接恢复前后的输出。接下来会验证重复连接是否保留终端历史。",
+        },
+        {
+          id: "release", kind: "agent", title: "完善发布检查", workspace: "main",
+          detail: "Codex", model: "GPT-5.4", status: "已回复",
+          note: "发布前检查清单已整理好。",
+          prompt: "梳理一下移动端发布前需要检查什么。",
+          reply: "我整理了构建、回归和兼容性三组检查，可以继续补充真机测试结果。",
+        },
+        {
+          id: "touch", kind: "agent", title: "验证抽屉手势", workspace: "mobile-ui",
+          detail: "Claude Code", model: "Claude Code", status: "已回复",
+          note: "拖动测试已覆盖三种屏幕尺寸。",
+          prompt: "看一下小屏手机上的抽屉手势有没有冲突。",
+          reply: "我把拖动限制在顶部把手。消息区可以照常纵向滚动。",
+        },
+        { id: "server", kind: "terminal", title: "dev-server", workspace: "mobile-ui", detail: "zsh", status: "运行中", tone: "running" },
+        { id: "tests", kind: "terminal", title: "test-runner", workspace: "relay-dev", detail: "zsh", status: "已就绪" },
+        {
+          id: "drawer", kind: "file", title: "drawer.tsx", workspace: "mobile-ui", detail: "src/mobile/",
+          code: 'export type Snap = "work" | "full";\n\nexport const drawer = {\n  initial: "work" as Snap,\n  topInset: 48,\n  closeThreshold: 76,\n};\n\nexport function showInspector() {\n  return {\n    keepDraft: true,\n    restoreScroll: true,\n  };\n}\n',
+        },
+        {
+          id: "notes", kind: "file", title: "release-notes.md", workspace: "main", detail: "docs/",
+          code: "# 移动端发布记录\n\n- 添加已有资源\n- 从卡片继续对话\n- 恢复未发送草稿\n",
+        },
+        {
+          id: "theme", kind: "file", title: "theme.ts", workspace: "mobile-ui", detail: "src/mobile/",
+          code: 'export const palette = {\n  background: "#121821",\n  accent: "#afcaff",\n};\n',
+        },
+        { id: "preview", kind: "browser", title: "移动端预览", workspace: "mobile-ui", detail: "deck.test/preview", url: "https://deck.test/preview", status: "网页链接" },
+        { id: "guide", kind: "browser", title: "交互说明", workspace: "main", detail: "deck.test/guide", url: "https://deck.test/guide", status: "网页链接" },
+      ];
+      const byId = new Map(resources.map((resource) => [resource.id, resource]));
+      const icons = (name, extra = "") => `<svg class="icon ${extra}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="#i-${name}"></use></svg>`;
+      const entities = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+      const escape = (value) => String(value).replace(/[&<>"']/g, (match) => entities[match]);
+      const el = (id) => document.getElementById(id);
+      const board = el("board");
+      const overlay = el("overlay");
+      const sheet = el("sheet");
+      const head = el("sheet-head");
+      const content = el("sheet-content");
+      const handle = el("handle");
+      const cards = new Set(["layout", "release", "reconnect", "server", "drawer", "preview"]);
+      const sessions = new Map();
+      const viewStack = [];
+      const searchParams = new URLSearchParams(location.search);
+      const desktop = matchMedia("(min-width: 725px) and (min-height: 640px)");
+      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      const phoneFrame = searchParams.has("phone");
+      let category = "all";
+      let activeView = null;
+      let returnTo = null;
+      let hideTimer;
+      let toastTimer;
+      let drag;
+      let dragged = false;
+
+      function syncViewport() {
+        const framed = desktop.matches || phoneFrame;
+        document.body.classList.toggle("mock-chrome", framed);
+        const viewport = window.visualViewport;
+        if (!framed && viewport?.scale === 1) {
+          document.documentElement.style.setProperty("--usable-height", `${viewport.height}px`);
+        } else {
+          document.documentElement.style.removeProperty("--usable-height");
+        }
+      }
+
+      function typeIcon(kind, name = kind) {
+        return `<span class="type-icon" data-kind="${kind}">${icons(name)}</span>`;
+      }
+
+      function projectIcon(projectId) {
+        const project = projects[projectId];
+        const image = projectId === "deck" ? brandUri : null;
+        return `<span class="project-icon" data-project="${projectId}" aria-hidden="true">${image
+          ? `<img src="${image}" alt="">`
+          : escape(project.name[0].toUpperCase())}</span>`;
+      }
+
+      function iconButton(icon, label, action, extra = "", disabled = false) {
+        return `<button type="button" class="icon-button ${extra}" aria-label="${label}" title="${label}" data-action="${action}" ${disabled ? "disabled" : ""}>${icons(icon)}</button>`;
+      }
+
+      function workspaceLabel(workspace) {
+        return `${projects[workspace.projectId].name} / ${workspace.name}`;
+      }
+
+      function resourceMeta(resource) {
+        const workspace = workspaces[resource.workspace];
+        const project = projects[workspace.projectId];
+        return `<span class="resource-meta" title="${escape(`${workspaceLabel(workspace)} · ${resource.detail}`)}">
+          <span class="resource-origin">
+            <span class="ellipsize">${escape(project.name)}</span>
+            <span class="origin-divider" aria-hidden="true">/</span>
+            <span class="origin-workspace ellipsize">${escape(workspace.name)}</span>
+          </span>
+          <span class="origin-divider" aria-hidden="true">·</span>
+          <span class="ellipsize">${escape(resource.detail)}</span>
+        </span>`;
+      }
+
+      function resourceStatus(resource) {
+        if (!resource.status) return "";
+        const iconName = { attention: "dot", running: "activity" }[resource.tone];
+        return `<span class="card-status" data-tone="${resource.tone ?? ""}">${iconName ? icons(iconName) : ""}${escape(resource.status)}</span>`;
+      }
+
+      function filterButtons(list, selected, scope) {
+        return list.map((kind) =>
+          `<button type="button" class="filter" aria-pressed="${kind === selected}" data-${scope}-filter="${kind}">${kindLabels[kind] ?? "全部"}</button>`
+        ).join("");
+      }
+
+      function markFilter(scope, value) {
+        document.querySelectorAll(`[data-${scope}-filter]`).forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.getAttribute(`data-${scope}-filter`) === value));
+        });
+      }
+
+      function cardMarkup(resource) {
+        const state = sessions.get(resource.id);
+        const unsaved = resource.kind === "file" && state && state.draft !== state.saved;
+        const status = unsaved
+          ? '<span class="card-status" data-tone="attention">未保存</span>'
+          : resourceStatus(resource);
+        const workspace = workspaces[resource.workspace];
+        const label = [`打开 ${resource.title}`, kindLabels[resource.kind], workspaceLabel(workspace), unsaved ? "未保存" : resource.status].filter(Boolean).join("，");
+        return `<button type="button" class="resource-card" data-resource="${resource.id}" data-kind="${resource.kind}" aria-label="${escape(label)}" aria-haspopup="dialog">
+          ${projectIcon(workspace.projectId)}
+          <span>
+            <span class="card-heading"><span class="card-title ellipsize">${escape(resource.title)}</span>${status}</span>
+            ${resourceMeta(resource)}
+            ${resource.note ? `<span class="card-note ellipsize">${escape(resource.note)}</span>` : ""}
+          </span>
+          ${icons("up", "card-chevron")}
+        </button>`;
+      }
+
+      function renderBoard() {
+        const entries = Array.from(cards, (id) => byId.get(id));
+        const workspaceCount = new Set(entries.map((resource) => resource.workspace)).size;
+        el("board-count").textContent = `${entries.length} 张卡片 · ${workspaceCount} 个 Workspace`;
+        const groups = (category === "all" ? kinds : [category]).map((kind) => {
+          const items = entries.filter((resource) => resource.kind === kind);
+          if (!items.length) return "";
+          return `<section class="card-group" data-kind="${kind}" aria-labelledby="group-${kind}">
+            <h2 class="group-title" id="group-${kind}">${icons(kind)}<span>${kindLabels[kind]}</span><span class="group-count">${items.length}</span></h2>
+            <div class="card-stack">${items.map(cardMarkup).join("")}</div>
+          </section>`;
+        }).join("");
+        el("groups").innerHTML = groups || '<p class="empty">这类资源还没有卡片。<br>点「添加」从已有资源里选择。</p>';
+      }
+
+      function selectCategory(next) {
+        if (next === category) return;
+        category = next;
+        markFilter("board", category);
+        renderBoard();
+        el("card-scroll").scrollTop = 0;
+      }
+
+      function setFull(full) {
+        overlay.classList.toggle("is-full", full);
+        handle.setAttribute("aria-expanded", String(full));
+        handle.setAttribute("aria-label", full ? "退出全屏抽屉" : "全屏展开抽屉");
+      }
+
+      function rememberScroll() {
+        if (!activeView || activeView.type !== "resource") return;
+        const scrollArea = content.querySelector("[data-keep-scroll]");
+        if (scrollArea) {
+          sessions.get(activeView.resource.id).scrollTop = scrollArea.scrollTop;
+        }
+      }
+
+      function markScene() {
+        const scene = activeView?.type === "resource" ? activeView.resource.kind : activeView?.type ?? "board";
+        el("scene-links").querySelectorAll("button").forEach((button) => {
+          button.setAttribute("aria-current", String(button.dataset.scene === scene));
+        });
+      }
+
+      function showView(next, opener, keepFull = false) {
+        const alreadyOpen = Boolean(activeView);
+        rememberScroll();
+        clearTimeout(hideTimer);
+        if (!alreadyOpen) {
+          returnTo = {
+            element: opener ?? el("add-button"),
+            resourceId: opener?.dataset.resource,
+          };
+        }
+        activeView = next;
+        overlay.hidden = false;
+        overlay.inert = false;
+        board.inert = true;
+        if (!keepFull) setFull(false);
+        renderView();
+        markScene();
+        if (!overlay.classList.contains("is-open")) {
+          // Resolve the closed position before starting the opening transition.
+          sheet.getBoundingClientRect();
+          overlay.classList.add("is-open");
+        }
+        sheet.focus({ preventScroll: true });
+      }
+
+      function dismissView(focusCardId) {
+        if (!activeView) return;
+        rememberScroll();
+        const position = el("card-scroll").scrollTop;
+        activeView = null;
+        viewStack.length = 0;
+        board.inert = false;
+        overlay.classList.remove("is-open", "is-dragging");
+        overlay.style.removeProperty("--drag-y");
+        markScene();
+        renderBoard();
+        el("card-scroll").scrollTop = position;
+        const cardId = focusCardId ?? returnTo?.resourceId;
+        const card = cardId && document.querySelector(`[data-resource="${cardId}"]`);
+        if (focusCardId && card) card.scrollIntoView({ block: "nearest" });
+        const previous = returnTo?.element;
+        const focusTarget = card || (previous?.isConnected ? previous : el("add-button"));
+        focusTarget.focus({ preventScroll: true });
+        overlay.inert = true;
+        hideTimer = setTimeout(() => {
+          if (!activeView) {
+            overlay.hidden = true;
+            setFull(false);
+            content.replaceChildren();
+          }
+        }, reduceMotion.matches ? 0 : 290);
+      }
+
+      function showPicker(opener) {
+        viewStack.length = 0;
+        showView({
+          type: "add",
+          kind: category === "all" ? "agent" : category,
+          workspace: "all",
+          query: "",
+          selected: new Set(),
+        }, opener);
+      }
+
+      function showResource(id, opener, linked = false) {
+        const resource = byId.get(id);
+        if (!resource) return;
+        if (linked && activeView) viewStack.push(activeView);
+        if (!linked) viewStack.length = 0;
+        getSession(resource);
+        showView({ type: "resource", resource }, opener, linked);
+      }
+
+      function goBackInsideSheet() {
+        const previous = viewStack.pop();
+        if (previous) showView(previous, null, true);
+      }
+
+      function showToast(message) {
+        clearTimeout(toastTimer);
+        el("announcer").textContent = message;
+        el("toast").innerHTML = `${icons("check")}<span>${escape(message)}</span>`;
+        el("toast").hidden = false;
+        toastTimer = setTimeout(() => { el("toast").hidden = true; }, 2300);
+      }
+
+      function renderView() {
+        if (activeView.type === "add") {
+          head.innerHTML = `${typeIcon("agent", "plus")}
+            <div class="sheet-title-copy"><h2 id="sheet-title" class="sheet-title">添加到 Deck</h2><p class="sheet-subtitle">从 Workspace 选择已有资源</p></div>
+            ${iconButton("close", "关闭添加", "dismiss")}`;
+          renderPicker();
+          return;
+        }
+        const { resource } = activeView;
+        const workspace = workspaces[resource.workspace];
+        const back = viewStack.length ? iconButton("left", "返回 Agent 对话", "back-in-sheet", "back-to-agent") : "";
+        head.innerHTML = `${back}${projectIcon(workspace.projectId)}
+          <div class="sheet-title-copy">
+            <h2 id="sheet-title" class="sheet-title">${escape(resource.title)}</h2>
+            ${resourceMeta(resource)}
+          </div>
+          ${iconButton("down", "收起抽屉", "dismiss")}`;
+        renderResource[resource.kind](resource, sessions.get(resource.id));
+      }
+
+      function renderPicker() {
+        const { kind, workspace, query } = activeView;
+        const options = Object.entries(projects).map(([projectId, project]) => {
+          const items = Object.entries(workspaces).filter(([, entry]) => entry.projectId === projectId);
+          return `<optgroup label="${escape(project.name)}">${items.map(([id, entry]) =>
+            `<option value="${id}" ${id === workspace ? "selected" : ""}>${escape(entry.name)}</option>`
+          ).join("")}</optgroup>`;
+        }).join("");
+        content.innerHTML = `<div class="picker-tools">
+          <nav class="filters" aria-label="已有资源类型">${filterButtons(kinds, kind, "picker")}</nav>
+          <div class="picker-controls">
+            <label class="field">${icons("search")}<span class="sr-only">搜索已有资源</span><input id="resource-query" type="search" placeholder="搜索资源" autocomplete="off" value="${escape(query)}"></label>
+            <label class="field">${icons("folder")}<span class="sr-only">来源 Workspace</span><select id="workspace-filter"><option value="all">全部空间</option>${options}</select>${icons("down")}</label>
+          </div>
+          <p class="picker-hint" id="picker-hint" hidden>从已有页面添加链接，在手机端独立打开。</p>
+        </div>
+        <div id="picker-list" class="picker-list"></div>
+        <footer class="sheet-footer">
+          <span id="picked-count" class="pick-count" aria-live="polite"></span>
+          <button type="button" id="commit-picks" class="primary" data-action="commit-picks">添加到 Deck</button>
+        </footer>`;
+        updatePickerList();
+        updatePickerFooter();
+      }
+
+      function updatePickerList() {
+        const { kind, workspace, selected, query } = activeView;
+        const terms = query.trim().toLowerCase().split(/\s+/);
+        const matches = resources.filter((resource) => {
+          if (resource.kind !== kind || (workspace !== "all" && resource.workspace !== workspace)) return false;
+          const searchable = `${resource.title} ${resource.detail} ${workspaceLabel(workspaces[resource.workspace])}`.toLowerCase();
+          return terms.every((term) => searchable.includes(term));
+        });
+        el("picker-hint").hidden = kind !== "browser";
+        el("picker-list").scrollTop = 0;
+        const list = Object.entries(projects).map(([projectId, project]) => {
+          const sections = Object.entries(workspaces)
+            .filter(([, entry]) => entry.projectId === projectId)
+            .map(([id, entry]) => {
+              const group = matches.filter((resource) => resource.workspace === id);
+              if (!group.length) return "";
+              return `<section class="picker-workspace" aria-labelledby="pick-${id}">
+                <h4 class="picker-workspace-title" id="pick-${id}">${icons("folder")}<span>${escape(entry.name)}</span></h4>
+                ${group.map((resource) => pickerRow(resource, selected)).join("")}
+              </section>`;
+            }).join("");
+          if (!sections) return "";
+          return `<section class="picker-project" aria-labelledby="pick-project-${projectId}">
+            <h3 class="picker-project-title" id="pick-project-${projectId}">${projectIcon(projectId)}<span>${escape(project.name)}</span></h3>
+            ${sections}
+          </section>`;
+        }).join("");
+        el("picker-list").innerHTML = list || '<p class="empty" role="status">没有匹配的资源。<br>试试其他关键词或 Workspace。</p>';
+      }
+
+      function pickerRow(resource, selected) {
+        const added = cards.has(resource.id);
+        return `<button type="button" class="picker-row" data-pick="${resource.id}" ${added ? "disabled" : `aria-pressed="${selected.has(resource.id)}"`}>
+          <span><span class="picker-name ellipsize">${escape(resource.title)}</span><span class="picker-information ellipsize">${escape(resource.detail)}</span></span>
+          ${added ? '<span class="already-added">已添加</span>' : `<span class="check-box" aria-hidden="true">${icons("check")}</span>`}
+        </button>`;
+      }
+
+      function updatePickerFooter() {
+        const count = activeView.selected.size;
+        el("picked-count").textContent = `已选 ${count} 项`;
+        el("commit-picks").disabled = count === 0;
+      }
+
+      function togglePick(button) {
+        const id = button.dataset.pick;
+        if (cards.has(id)) return;
+        const { selected } = activeView;
+        if (selected.has(id)) selected.delete(id);
+        else selected.add(id);
+        button.setAttribute("aria-pressed", String(selected.has(id)));
+        updatePickerFooter();
+      }
+
+      function addPicked() {
+        const ids = Array.from(activeView.selected);
+        if (!ids.length) return;
+        const addedKinds = new Set(ids.map((id) => byId.get(id).kind));
+        const targetCategory = addedKinds.size === 1 ? byId.get(ids[0]).kind : "all";
+        for (const id of ids) cards.add(id);
+        if (category !== "all" && (addedKinds.size > 1 || !addedKinds.has(category))) {
+          selectCategory(targetCategory);
+        }
+        dismissView(ids[0]);
+        showToast(`已添加 ${ids.length} 张卡片`);
+      }
+
+      function getSession(resource) {
+        if (sessions.has(resource.id)) return sessions.get(resource.id);
+        let session;
+        switch (resource.kind) {
+          case "agent":
+            session = {
+              draft: "",
+              pending: false,
+              messages: [
+                { author: "user", time: "09:38", text: resource.prompt },
+                { author: "agent", time: "09:40", text: resource.reply, file: resource.file },
+              ],
+            };
+            break;
+          case "terminal":
+            session = {
+              input: "", history: [],
+              lines: resource.id === "server" ? [
+                { tone: "command", text: "❯ npm run dev" },
+                { tone: "muted", text: "> vite --host 0.0.0.0" },
+                { tone: "", text: "" },
+                { tone: "ok", text: "  VITE ready in 248 ms" },
+                { tone: "", text: "  ➜  Local: http://localhost:5173/" },
+                { tone: "", text: "" },
+              ] : [
+                { tone: "command", text: "❯ npm test" },
+                { tone: "ok", text: "  12 tests passed" },
+                { tone: "", text: "" },
+              ],
+            };
+            break;
+          case "file":
+            session = { saved: resource.code, draft: resource.code, editing: false, didSave: false };
+            break;
+          case "browser":
+            session = { history: [resource.url], index: 0, refreshed: false };
+            break;
+        }
+        sessions.set(resource.id, session);
+        return session;
+      }
+
+      function renderChat(resource, session) {
+        content.innerHTML = `<div id="chat-log" class="sheet-scroll chat-log" role="log" aria-label="对话消息" data-keep-scroll></div>
+          <div class="composer-wrap">
+            <form id="chat-form" class="composer">
+              <label class="sr-only" for="chat-draft">给 ${escape(resource.title)} 发消息</label>
+              <textarea id="chat-draft" name="message" rows="2" placeholder="继续对话…" spellcheck="true"></textarea>
+              <div class="composer-actions">
+                <span class="composer-model">${icons("agent")}${escape(resource.model)}</span>
+                <button id="send-message" class="primary send-button" type="submit" aria-label="发送消息">${icons("send")}</button>
+              </div>
+            </form>
+          </div>`;
+        el("chat-draft").value = session.draft;
+        updateChat(resource, session, false);
+      }
+
+      function updateChat(resource, session, follow) {
+        const log = el("chat-log");
+        log.innerHTML = `<div class="chat-date">今天</div>${session.messages.map((message) => {
+          const user = message.author === "user";
+          const avatar = user ? "" : `<span class="message-avatar" data-kind="agent">${icons("agent")}</span>`;
+          const file = message.file ? `<button type="button" class="message-file" data-link-file="${message.file}">${icons("file")}<span class="ellipsize">${escape(byId.get(message.file).detail + byId.get(message.file).title)}</span>${icons("right")}</button>` : "";
+          return `<article class="message" data-author="${message.author}">
+            <div class="message-label">${avatar}<span>${user ? "你" : escape(resource.detail)}</span><span>${escape(message.time)}</span></div>
+            <p class="message-text">${escape(message.text)}</p>${file}
+          </article>`;
+        }).join("")}${session.pending ? '<p class="typing">正在生成示例回复…</p>' : ""}`;
+        log.scrollTop = follow || session.scrollTop === undefined ? log.scrollHeight : session.scrollTop;
+        updateSend(session);
+      }
+
+      function updateSend(session) {
+        el("send-message").disabled = !session.draft.trim() || session.pending;
+      }
+
+      function sendChat() {
+        const { resource } = activeView;
+        const session = sessions.get(resource.id);
+        const message = session.draft.trim();
+        if (!message || session.pending) return;
+        session.messages.push({ author: "user", time: "刚刚", text: message });
+        session.draft = "";
+        session.pending = true;
+        el("chat-draft").value = "";
+        updateChat(resource, session, true);
+        setTimeout(() => {
+          session.pending = false;
+          const reply = "收到，我会沿用当前 Workspace 的上下文继续检查。";
+          session.messages.push({ author: "agent", time: "示例回复", text: reply });
+          resource.status = "已回复";
+          resource.tone = undefined;
+          resource.note = reply;
+          const log = el("chat-log");
+          if (activeView?.resource?.id === resource.id && log) {
+            const atBottom = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+            session.scrollTop = log.scrollTop;
+            updateChat(resource, session, atBottom);
+          } else if (!activeView) {
+            const scroll = el("card-scroll");
+            const position = scroll.scrollTop;
+            const focusedResource = document.activeElement?.dataset.resource;
+            renderBoard();
+            scroll.scrollTop = position;
+            if (focusedResource) {
+              document.querySelector(`[data-resource="${focusedResource}"]`)?.focus({ preventScroll: true });
+            }
+          }
+        }, 650);
+      }
+
+      function renderTerminal(resource, session) {
+        content.innerHTML = `<div id="terminal-log" class="sheet-scroll terminal-log" role="log" aria-label="终端输出" data-keep-scroll><pre></pre></div>
+          <div class="terminal-dock">
+            <div class="terminal-keys">
+              <button type="button" class="secondary" data-action="terminal-interrupt">Ctrl+C</button>
+              <button type="button" class="secondary" data-action="terminal-history">上一条</button>
+            </div>
+            <form id="terminal-form" class="terminal-input">
+              <label class="field"><span aria-hidden="true">❯</span><span class="sr-only">终端命令</span><input id="terminal-command" value="${escape(session.input)}" placeholder="输入命令，如 ls" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+              <button class="primary" type="submit">运行</button>
+            </form>
+          </div>`;
+        updateTerminal(session, false);
+      }
+
+      function updateTerminal(session, follow) {
+        const log = el("terminal-log");
+        log.querySelector("pre").innerHTML = session.lines.map((line) =>
+          `<span class="term-${line.tone}">${escape(line.text)}</span>`
+        ).join("\n");
+        log.scrollTop = follow || session.scrollTop === undefined ? log.scrollHeight : session.scrollTop;
+      }
+
+      function runCommand(command) {
+        const { resource } = activeView;
+        const session = sessions.get(resource.id);
+        if (!command) return;
+        if (command === "^C") {
+          session.lines.push({ tone: "muted", text: "^C" });
+          resource.status = "已就绪";
+          resource.tone = undefined;
+        } else {
+          session.history.push(command);
+          if (command === "clear") {
+            session.lines = [];
+          } else {
+            const responses = {
+              "ls": "README.md  package.json  src/  design/",
+              "pwd": `~/workspaces/${resource.workspace}`,
+              "npm test": "✓ 12 tests passed",
+              "git status": `On branch ${resource.workspace}\nworking tree clean`,
+              "help": "示例命令 · ls、pwd、git status、npm test、npm run dev、clear",
+              "npm run dev": "VITE ready\n➜ Local: http://localhost:5173/",
+            };
+            if (command === "npm run dev") {
+              resource.status = "运行中";
+              resource.tone = "running";
+            }
+            session.lines.push(
+              { tone: "command", text: `❯ ${command}` },
+              { tone: "ok", text: Object.hasOwn(responses, command) ? responses[command] : "输入 help 查看可用的示例命令。" },
+              { tone: "", text: "" },
+            );
+          }
+        }
+        session.input = "";
+        el("terminal-command").value = "";
+        updateTerminal(session, true);
+      }
+
+      function recallCommand() {
+        const session = sessions.get(activeView.resource.id);
+        if (!session.history.length) return;
+        session.input = session.history.at(-1);
+        el("terminal-command").value = session.input;
+        el("terminal-command").focus();
+      }
+
+      function highlight(line) {
+        const pattern = /\/\/.*|"(?:[^"\\]|\\.)*"|"(?:[^"\\]|\\.)*$|\b(?:export|type|const|as|return|function|true|false)\b|\b\d+\b/g;
+        let markup = "";
+        let offset = 0;
+        for (const match of line.matchAll(pattern)) {
+          const token = match[0];
+          const type = token.startsWith("//") ? "comment" : token.startsWith('"') ? "string" : /^\d/.test(token) ? "number" : "keyword";
+          markup += escape(line.slice(offset, match.index));
+          markup += `<span class="code-${type}">${escape(token)}</span>`;
+          offset = match.index + token.length;
+        }
+        return markup + escape(line.slice(offset));
+      }
+
+      function renderFile(resource, session) {
+        const body = session.editing
+          ? `<textarea id="file-draft" class="file-editor" spellcheck="false" aria-label="编辑 ${escape(resource.title)}" autocapitalize="off"></textarea>`
+          : `<div id="file-view" class="sheet-scroll file-view" aria-label="文件内容" data-keep-scroll><ol>${session.draft.split("\n").map((line) => `<li><code>${highlight(line) || " "}</code></li>`).join("")}</ol></div>`;
+        const actions = session.editing
+          ? '<button type="button" class="secondary" data-action="file-preview">预览</button><button type="button" id="save-file" class="primary" data-action="file-save">保存文件</button>'
+          : '<button type="button" class="primary" data-action="file-edit">编辑文件</button>';
+        content.innerHTML = `${body}<footer class="sheet-footer file-actions"><span id="file-status" class="file-status" aria-live="polite"></span>${actions}</footer>`;
+        if (session.editing) el("file-draft").value = session.draft;
+        else el("file-view").scrollTop = session.scrollTop ?? 0;
+        updateFileStatus(session);
+      }
+
+      function updateFileStatus(session) {
+        const dirty = session.draft !== session.saved;
+        el("file-status").textContent = dirty ? "未保存" : session.didSave ? "已保存" : "已打开原文件";
+        el("file-status").dataset.dirty = String(dirty);
+        if (el("save-file")) el("save-file").disabled = !dirty;
+      }
+
+      function fileAction(action) {
+        const { resource } = activeView;
+        const session = sessions.get(resource.id);
+        rememberScroll();
+        session.editing = action === "file-edit";
+        if (action === "file-save") {
+          session.saved = session.draft;
+          session.didSave = true;
+        }
+        renderFile(resource, session);
+        if (session.editing) el("file-draft").focus({ preventScroll: true });
+        else content.querySelector('[data-action="file-edit"]').focus({ preventScroll: true });
+      }
+
+      const browserPages = {
+        "https://deck.test/preview": {
+          heading: "移动端布局",
+          text: "检查分类卡片、底部抽屉和键盘弹起时的输入框位置。",
+          link: "打开交互说明",
+          next: "https://deck.test/guide",
+        },
+        "https://deck.test/guide": {
+          heading: "抽屉交互说明",
+          text: "点卡片打开资源。拖动顶部把手或点收起，即可回到刚才的分类。",
+          link: "返回页面预览",
+          next: "https://deck.test/preview",
+        },
+      };
+
+      function renderBrowser(_resource, session) {
+        const url = session.history[session.index];
+        const page = browserPages[url];
+        content.innerHTML = `<form id="address-form" class="address">
+          <label class="field">${icons("link")}<span class="sr-only">网页地址</span><input id="browser-address" type="url" inputmode="url" value="${escape(url)}" autocapitalize="off" spellcheck="false"></label>
+          <button type="submit" class="icon-button" aria-label="访问网页">${icons("arrow-right")}</button>
+        </form>
+        <p id="browser-error" class="browser-error" role="status" hidden></p>
+        <div class="sheet-scroll browser-page">
+          <div class="page-brand"><img class="brand-image" data-brand alt="">Deck UI</div>
+          <h3>${page.heading}</h3>
+          <p>${page.text}</p>
+          <button type="button" class="primary page-link" data-demo-url="${page.next}">${page.link}${icons("arrow-right")}</button>
+        </div>
+        <footer class="sheet-footer browser-tools">
+          ${iconButton("left", "上一页", "browser-back", "", session.index === 0)}
+          ${iconButton("right", "下一页", "browser-next", "", session.index === session.history.length - 1)}
+          ${iconButton("refresh", "重新加载", "browser-refresh")}
+          <span class="browser-info">${session.refreshed ? "已刷新" : "移动端独立网页"}</span>
+        </footer>`;
+        loadBrand(content);
+      }
+
+      function navigateBrowser(url, focusAddress = false) {
+        const { resource } = activeView;
+        const session = sessions.get(resource.id);
+        if (!Object.hasOwn(browserPages, url)) {
+          const error = el("browser-error");
+          error.textContent = "可访问 deck.test/preview 或 deck.test/guide 两个示例页面。";
+          error.hidden = false;
+          return;
+        }
+        if (session.history[session.index] !== url) {
+          session.history.splice(session.index + 1);
+          session.index = session.history.push(url) - 1;
+        }
+        session.refreshed = false;
+        renderBrowser(resource, session);
+        const target = focusAddress ? el("browser-address") : content.querySelector(".page-link");
+        target.focus({ preventScroll: true });
+      }
+
+      function browserAction(action) {
+        const { resource } = activeView;
+        const session = sessions.get(resource.id);
+        if (action === "browser-back") session.index -= 1;
+        if (action === "browser-next") session.index += 1;
+        session.refreshed = action === "browser-refresh";
+        renderBrowser(resource, session);
+        const matching = content.querySelector(`[data-action="${action}"]:not(:disabled)`);
+        (matching || content.querySelector('[data-action="browser-refresh"]')).focus({ preventScroll: true });
+      }
+
+      const renderResource = { agent: renderChat, terminal: renderTerminal, file: renderFile, browser: renderBrowser };
+      const sceneResources = { agent: "layout", terminal: "server", file: "drawer", browser: "preview" };
+      const scenes = [
+        { id: "board", label: "卡片总览", icon: "deck" },
+        { id: "add", label: "添加已有资源", icon: "plus" },
+        { id: "agent", label: "Agent 对话", icon: "agent" },
+        { id: "terminal", label: "终端操作", icon: "terminal" },
+        { id: "file", label: "文件编辑", icon: "file" },
+        { id: "browser", label: "浏览器链接", icon: "browser" },
+      ];
+      const brandUri = "data:image/png;base64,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";
+      function loadBrand(root) {
+        root.querySelectorAll("[data-brand]").forEach((image) => { image.src = brandUri; });
+      }
+
+      function openScene(scene, opener) {
+        if (scene === "board") {
+          dismissView();
+          selectCategory("all");
+        } else if (scene === "add") {
+          showPicker(opener);
+        } else if (Object.hasOwn(sceneResources, scene)) {
+          showResource(sceneResources[scene], opener);
+        }
+      }
+
+      const actions = {
+        add: (button) => showPicker(button),
+        dismiss: () => dismissView(),
+        "commit-picks": addPicked,
+        "back-in-sheet": goBackInsideSheet,
+        "terminal-interrupt": () => runCommand("^C"),
+        "terminal-history": recallCommand,
+        "file-edit": () => fileAction("file-edit"),
+        "file-preview": () => fileAction("file-preview"),
+        "file-save": () => fileAction("file-save"),
+        "browser-back": () => browserAction("browser-back"),
+        "browser-next": () => browserAction("browser-next"),
+        "browser-refresh": () => browserAction("browser-refresh"),
+      };
+
+      document.addEventListener("click", (event) => {
+        const control = event.target.closest("button, .scrim");
+        if (!control || control.disabled) return;
+        const data = control.dataset;
+        if (data.scene) openScene(data.scene, control);
+        else if (data.boardFilter) selectCategory(data.boardFilter);
+        else if (data.resource) showResource(data.resource, control);
+        else if (data.pickerFilter) {
+          activeView.kind = data.pickerFilter;
+          markFilter("picker", activeView.kind);
+          updatePickerList();
+        } else if (data.pick) togglePick(control);
+        else if (data.linkFile) showResource(data.linkFile, null, true);
+        else if (data.demoUrl) navigateBrowser(data.demoUrl);
+        else if (data.action) actions[data.action]?.(control);
+      });
+
+      content.addEventListener("input", (event) => {
+        if (!activeView) return;
+        const field = event.target;
+        if (field.id === "resource-query") {
+          activeView.query = field.value;
+          updatePickerList();
+        } else if (activeView.type === "resource") {
+          const session = sessions.get(activeView.resource.id);
+          if (field.id === "chat-draft") {
+            session.draft = field.value;
+            updateSend(session);
+          } else if (field.id === "file-draft") {
+            session.draft = field.value;
+            updateFileStatus(session);
+          } else if (field.id === "terminal-command") session.input = field.value;
+        }
+      });
+
+      content.addEventListener("change", (event) => {
+        if (event.target.id === "workspace-filter" && activeView?.type === "add") {
+          activeView.workspace = event.target.value;
+          updatePickerList();
+        }
+      });
+
+      content.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (event.target.id === "chat-form") sendChat();
+        if (event.target.id === "terminal-form") runCommand(el("terminal-command").value.trim());
+        if (event.target.id === "address-form") navigateBrowser(el("browser-address").value.trim(), true);
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (!activeView || event.isComposing) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          if (viewStack.length) goBackInsideSheet();
+          else dismissView();
+        } else if (event.key === "Tab") {
+          const controls = Array.from(sheet.querySelectorAll("button:not(:disabled), textarea, input, select"))
+            .filter((control) => control.getClientRects().length);
+          const first = controls[0];
+          const last = controls.at(-1);
+          const current = document.activeElement;
+          if (event.shiftKey && (current === first || current === sheet || !sheet.contains(current))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (current === last || !sheet.contains(current))) {
+            event.preventDefault();
+            first.focus();
+          }
+        } else if (event.target.id === "chat-draft" && event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          sendChat();
+        } else if (event.target.id === "terminal-command" && event.key === "ArrowUp") {
+          event.preventDefault();
+          recallCommand();
+        }
+      });
+
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        dragged = false;
+        drag = { pointer: event.pointerId, start: event.clientY, delta: 0 };
+        handle.setPointerCapture(event.pointerId);
+      });
+      handle.addEventListener("pointermove", (event) => {
+        if (drag?.pointer !== event.pointerId) return;
+        drag.delta = event.clientY - drag.start;
+        if (Math.abs(drag.delta) < 7 && !dragged) return;
+        dragged = true;
+        overlay.classList.add("is-dragging");
+        const maximumUp = overlay.classList.contains("is-full") ? 0 : -28;
+        overlay.style.setProperty("--drag-y", `${Math.max(maximumUp, Math.min(200, drag.delta))}px`);
+      });
+      function endDrag(event) {
+        if (drag?.pointer !== event.pointerId) return;
+        const distance = drag.delta;
+        drag = undefined;
+        overlay.classList.remove("is-dragging");
+        overlay.style.removeProperty("--drag-y");
+        if (event.type === "pointercancel" || !dragged) return;
+        if (distance > 76) {
+          if (overlay.classList.contains("is-full") && distance < 156) setFull(false);
+          else dismissView();
+        } else if (distance < -28) setFull(true);
+      }
+      handle.addEventListener("pointerup", endDrag);
+      handle.addEventListener("pointercancel", endDrag);
+      handle.addEventListener("click", (event) => {
+        if (dragged && event.detail > 0) return;
+        setFull(!overlay.classList.contains("is-full"));
+      });
+
+      document.documentElement.classList.toggle("clean-preview", phoneFrame);
+      desktop.addEventListener("change", syncViewport);
+      window.visualViewport?.addEventListener("resize", syncViewport);
+      syncViewport();
+      loadBrand(document);
+      el("system-icons").innerHTML = icons("signal") + icons("wifi") + icons("battery", "battery");
+      el("add-button").innerHTML = `${icons("plus")}添加`;
+      el("board-filters").innerHTML = filterButtons(["all", ...kinds], category, "board");
+      el("scene-links").innerHTML = scenes.map((scene) =>
+        `<button type="button" class="scene-link" data-scene="${scene.id}" aria-current="${scene.id === "board"}">
+          ${icons(scene.icon)}<span>${scene.label}</span>${icons("right", "scene-arrow")}
+        </button>`
+      ).join("");
+      renderBoard();
+      openScene(searchParams.get("view") ?? "board");
+    </script>
+  </body>
+</html>

@@ -17,6 +17,7 @@ import type { Pane } from "../shared/model";
 import type { NativeBridge, NativeStatusBucket } from "./native-types";
 import {
   describeControl,
+  usesMobileDeck,
   loadNativeBridge,
   readBoardSnapshot,
   subscribeBoardSnapshot,
@@ -31,7 +32,19 @@ const labels = {
 };
 
 export function DeckSidebarItem(props: PluginSidebarItemProps) {
-  if (props.layout.platform !== "web") return null;
+  if (usesMobileDeck(props.layout)) {
+    const active = props.currentScreen?.screenId === "main";
+    return (
+      <SidebarRow
+        icon={DeckIcon}
+        label="Paseo Deck"
+        active={active}
+        onPress={() => {
+          if (!active) props.openScreen({ screenId: "main" });
+        }}
+      />
+    );
+  }
   return <WebDeckSidebarItem {...props} />;
 }
 

@@ -63,6 +63,7 @@ export interface NativeBridge
     TabMenuBridge,
     ForkNavigationBridge,
     Partial<BrowserTabSources> {
+  supportsMobileSheetLayout: boolean;
   WorkspaceTabPresentationResolver: ComponentType<{
     tab: NativePaneInput["tab"];
     serverId: string;

@@ -12,6 +12,7 @@ import {
 } from "./composer-draft-sync";
 import type { ComponentType } from "react";
 import { scopeNativeSubagentTrack } from "./subagent-track";
+import { installMobileSheetLayout } from "./mobile/sheet-layout";
 import type { SubagentTrackProps } from "./subagent-navigation";
 import type { PluginPanelRequest } from "./workspace-types";
 import {
@@ -51,6 +52,7 @@ declare const window: {
   };
   requestAnimationFrame(callback: () => void): number;
   cancelAnimationFrame(id: number): void;
+  matchMedia?(query: string): { matches: boolean };
   addEventListener(event: string, callback: () => void): void;
   removeEventListener(event: string, callback: () => void): void;
   addEventListener(
@@ -64,6 +66,15 @@ declare const window: {
     capture: boolean,
   ): void;
 };
+
+export function usesMobileDeck(layout: { platform: string; compact: boolean }) {
+  if (layout.platform !== "web") return true;
+  return (
+    layout.compact &&
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(pointer: coarse)").matches === true
+  );
+}
 declare const navigator: { platform: string };
 declare const CSS: { escape(text: string): string };
 interface WebElement {
@@ -118,6 +129,7 @@ declare function fetch(
 ): Promise<{ ok: boolean; text(): Promise<string> }>;
 type BridgeInfo = { bundleName: string; moduleIds: Record<string, number> };
 let bridgePromise: Promise<NativeBridge> | undefined;
+let disposeMobileSheetLayout: (() => void) | undefined;
 let composerPatch:
   | {
       module: Record<string, unknown>;
@@ -150,6 +162,11 @@ export function disposeNativeComposerSync(): void {
   }
   composerPatch = undefined;
   bridgePromise = undefined;
+}
+
+export function disposeNativeMobileSheetLayout(): void {
+  disposeMobileSheetLayout?.();
+  disposeMobileSheetLayout = undefined;
 }
 
 export async function loadNativeBridge(
@@ -232,11 +249,20 @@ export async function loadNativeBridge(
       module.SubagentsTrack = wrapped;
       subagentTrackPatch = { module, original, wrapped };
     }
+    if (
+      !disposeMobileSheetLayout &&
+      info.moduleIds.AdaptiveModalSheet !== undefined
+    ) {
+      disposeMobileSheetLayout = installMobileSheetLayout(
+        window.__r(info.moduleIds.AdaptiveModalSheet),
+      );
+    }
     return {
       ...info,
       ...exports,
       queryClient,
       pluginButtonStore,
+      supportsMobileSheetLayout: !!disposeMobileSheetLayout,
       buildWorkspacePaneContentModel: pane.buildWorkspacePaneContentModel,
       hasPanel: (kind: string) => Boolean(getPanel(kind)),
     } as unknown as NativeBridge;
@@ -521,6 +547,20 @@ export function onNativeActionShortcut(
 export function keyboardFocusVisible(): boolean {
   if (Platform.OS !== "web") return true;
   return Boolean(document.activeElement?.matches(":focus-visible"));
+}
+
+export function hideMobileWebComposerHint(): () => void {
+  if (Platform.OS !== "web") return () => {};
+  const style = document.createElement("style");
+  // Paseo renders the keyboard hint immediately after its Web input wrapper.
+  style.textContent = `
+    [data-testid="mobile-deck-web-agent"]
+      div:has(> textarea[data-composer-input]) + div[dir="auto"] {
+      display: none;
+    }
+  `;
+  document.head.appendChild(style);
+  return () => style.remove();
 }
 export function focusControl(testId: string): void {
   if (Platform.OS !== "web") return;
