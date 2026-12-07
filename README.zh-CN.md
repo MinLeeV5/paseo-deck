@@ -5,9 +5,9 @@
 <p align="center"><strong>在一个 Paseo 窗口中，并排使用不同工作区的 Agent、终端和文件。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.2.2"><img src="https://img.shields.io/badge/version-v1.2.2-1f6feb" alt="版本 v1.2.2" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/version-v1.3.0-1f6feb" alt="版本 v1.3.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 及以上" /></a>
-  <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web-2DA44E" alt="桌面与 Web" /></a>
+  <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="桌面、Web 与移动端" /></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
@@ -38,7 +38,7 @@ _截图使用独立示例工作区，展示当前 Paseo Deck 界面。_
 
 ## 快速开始
 
-要求 **Paseo daemon 和客户端均为 0.13.0+**，且 daemon 所在主机已安装 Git。支持桌面应用与 Web 客户端。
+要求 **Paseo daemon 和客户端均为 0.13.0+**，且 daemon 所在主机已安装 Git。移动视图依赖较新版本的插件设置和界面能力。
 
 在目标 daemon 的 **Settings → Plugins** 中启用插件，将以下来源粘贴到 **Plugin source**，点击 **Install plugin**：
 
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 末尾的 `:plugin` 指定仓库中的插件目录。Paseo 会自行下载源码，无需手动克隆仓库或安装依赖。
 
-发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.2.2**：
+发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.3.0**：
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.2.2
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.3.0
 ```
 
 点击侧栏 **Paseo Deck**，或在 Command Center（`⌘K` / `Ctrl+K`）中搜索 **Paseo Deck**。插件 ID 为 `paseo-deck`，当前插件菜单使用简体中文。
@@ -95,6 +95,18 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 在 Deck 会话中点击 subagent，会在该会话所在分屏中打开子 Agent Tab，并保留父会话；支持 provider subagent 和同一主机下其它工作区的子 Agent。子 Agent 已在其它分屏打开时，会将原 Tab 移入当前分屏。
 
 ![Project 和 Workspace 树及所选工作区的 Agent](assets/add-tab.png)
+
+## 移动 Deck
+
+在 iOS、Android 或窄屏触控浏览器的 Paseo 侧栏打开 **Paseo Deck**。点 **添加** 可从不同 Workspace 批量选入已有资源。卡片按资源类型分组，左侧沿用 Paseo 项目图标，标题下显示 **Project / Workspace**。移动卡片保存在所选主机上，并在连接同一主机的客户端间共享。
+
+点 Agent 卡片可在抽屉中继续同一会话。Deck 检测到 `AgentChat` 时会加载 Paseo 的完整输入框和原草稿。兼容的移动 Web 构建可加载现有 Web 会话面板。其余客户端可通过 Paseo SDK 查看最近消息、发送文本和接收回复，重新打开抽屉时可恢复当前客户端里的 Deck 草稿。卡片的 **⋯** 菜单里可选择 **打开原会话**。
+
+手机 Web 的资源抽屉默认展开到接近全屏，顶部显示来源和操作。对话滚动到顶部时自动加载更早消息。
+
+终端可向原会话输入并刷新输出。文件支持编辑不超过 1 MB 的 UTF-8 文本，保存时校验文件版本。
+
+在桌面 Deck 的浏览器 Tab 菜单选择 **添加链接到移动 Deck**，也可以在移动端选定 Workspace 后输入已有网页的 HTTP(S) 地址。浏览器卡片在设备浏览器中打开该链接。
 
 ## 从原生页面加入 Deck
 
@@ -164,7 +176,7 @@ Tab 栏右侧操作跟随**活动 Tab 的来源工作区**，同一组中混排�
 
 打开 **`··· → 插件 → 按钮显示设置`**，选择要显示在 Tab 栏中的插件按钮。默认显示当前工作区的前三个可用按钮；空间不足时自动收进菜单，当前工作区未提供的按钮会注明。
 
-布局与按钮偏好按主机保存在**当前客户端**，不会在不同客户端间同步。Agent 消息、文件、终端和脚本继续使用 Paseo 现有的主机连接及模型提供商配置。
+桌面布局与按钮偏好按主机保存在**当前客户端**。移动卡片保存在所选主机。Agent 消息、文件、终端和脚本继续使用 Paseo 现有的主机连接及模型提供商配置。
 
 ![Paseo Deck 的插件按钮设置](assets/button-settings.png)
 
@@ -189,7 +201,7 @@ Windows / Linux 的创建、关闭和聚焦沿用 Paseo 的 `Ctrl` 绑定。Web 
 ## 支持范围与兼容性
 
 - 同一所选主机内跨工作区，最多 **8 个分屏**，资源 Tab 数量不限。添加面板读取最多 200 个 Agent 和 200 个工作区。
-- 已实测配套的 **0.13.0、0.14.0、0.15.4** daemon 与客户端，含 macOS 上的 0.15.4 Electron 应用；不支持 iOS / Android 原生客户端，且不显示 Deck 侧栏入口。
+- 桌面分屏已实测配套的 **0.13.0、0.14.0、0.15.4** daemon 与客户端，含 macOS 上的 0.15.4 Electron 应用。
 - **0.16.0** 已通过完整桥接解析、插件编译、Web 原生 Agent 面板与菜单快捷键拦截验证；适配变化、可新增能力与验收边界见 [兼容评估](COMPATIBILITY-0.16.md)。
 - 目前为实验版本，通过 **Paseo 私有 UI 组件**复用原生体验，不修改应用安装文件。应用更新后可能需要适配；无法识别的构建会显示错误。
 - 第三方插件保留各自的行为与要求。已验证 GitLens、对话书签和保持唤醒，不能据此保证所有插件的全部功能均兼容。

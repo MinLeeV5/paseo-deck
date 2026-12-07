@@ -3,8 +3,11 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Text, type PressableProps } from "react-native";
+import { appendMobileCards, mobilePageUrl } from "../shared/mobile-deck";
 import type { Pane, RelatedTabs } from "../shared/model";
+import { browserTabBridge } from "./browser-tabs";
 import type { Directory } from "./directory";
+import { cardForWorkspace, useMobileDeckMutation } from "./mobile/data";
 import type { NativeBridge } from "./native-types";
 import type { TabMutationClient } from "./tab-menu-types";
 import { onTabContextMenuKeys } from "./web";
@@ -17,6 +20,7 @@ const icons = {
   "copy-x": "CopyX",
   "rotate-cw": "RotateCw",
   archive: "Archive",
+  smartphone: "Smartphone",
   x: "X",
 } as const;
 
@@ -52,6 +56,7 @@ export function TabContextMenu({
   children: ReactNode;
 }) {
   const paseo = usePaseo();
+  const updateMobileDeck = useMobileDeckMutation();
   const client = bridge.useHostRuntimeClient(
     pane.serverId,
   ) as TabMutationClient | null;
@@ -128,6 +133,36 @@ export function TabContextMenu({
     onCloseTabsAfter: (id) => onCloseRelated(id, "after"),
     onCloseOtherTabs: (id) => onCloseRelated(id, "others"),
   });
+  if (pane.target.kind === "browser") {
+    const { browserId } = pane.target;
+    const workspace = directory?.workspaces.find(
+      ({ id }) => id === pane.workspaceId,
+    );
+    const store = browserTabBridge(bridge)?.useBrowserStore;
+    const page = store?.getState().browsersById[browserId];
+    entries.push({
+      kind: "item",
+      key: "send-browser-to-mobile",
+      label: "添加链接到移动 Deck",
+      icon: "smartphone",
+      disabled: !workspace || !page || !mobilePageUrl(page.url),
+      testID: `${testID}-send-browser-to-mobile`,
+      onSelect: () =>
+        run(async () => {
+          const current = store?.getState().browsersById[browserId];
+          const url = current && mobilePageUrl(current.url);
+          if (!workspace || !url)
+            throw new Error("此网页没有可用的 HTTP 或 HTTPS 链接。");
+          const card = cardForWorkspace(
+            workspace,
+            { kind: "browser", url },
+            current.title.trim() || url,
+          );
+          await updateMobileDeck((cards) => appendMobileCards(cards, [card]));
+          toast.show("网页链接已添加到移动 Deck。", { variant: "success" });
+        }),
+    });
+  }
   entries.push({ kind: "separator", key: "archive-separator" });
   if (pane.target.kind === "agent") {
     const agentId = pane.target.agentId;

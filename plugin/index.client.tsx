@@ -1,19 +1,33 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
+import type {
+  PluginClientContext,
+  PluginScreenProps,
+} from "@getpaseo/plugin/client";
 import { SplitBoard } from "./client/board";
 import { DeckSidebarItem } from "./client/sidebar-item";
 import { DeckIcon } from "./client/deck-icon";
 import {
   disposeNativeComposerSync,
+  disposeNativeMobileSheetLayout,
   disposeNativeSubagentNavigation,
+  usesMobileDeck,
 } from "./client/web";
 import { installNativeDeckEntries } from "./client/native-entry";
+import { MobileDeck } from "./client/mobile/screen";
+
+function DeckScreen(props: PluginScreenProps) {
+  return usesMobileDeck(props.layout) ? (
+    <MobileDeck {...props} />
+  ) : (
+    <SplitBoard {...props} />
+  );
+}
 
 export default function contribute(client: PluginClientContext) {
   client.addScreen({
     id: "main",
     // Paseo requires a non-empty title; leave the header label visually empty.
     title: "\u200B",
-    Component: SplitBoard,
+    Component: DeckScreen,
   });
   client.addSidebarHeaderItem({
     id: "main",
@@ -33,6 +47,7 @@ export default function contribute(client: PluginClientContext) {
   return () => {
     removeNativeEntries();
     disposeNativeSubagentNavigation();
+    disposeNativeMobileSheetLayout();
     disposeNativeComposerSync();
   };
 }

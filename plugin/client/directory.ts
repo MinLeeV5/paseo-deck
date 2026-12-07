@@ -26,6 +26,7 @@ export function useDirectory(
   active: boolean,
   pickerOpen: boolean,
   bridge?: NativeBridge,
+  usePublicApi = false,
 ) {
   const paseo = usePaseo();
   const cache = useQueryClient();
@@ -66,7 +67,7 @@ export function useDirectory(
         terminals,
       };
     },
-    enabled: active && Boolean(bridge),
+    enabled: active && (usePublicApi || Boolean(bridge)),
     staleTime: 15000,
     refetchInterval: pickerOpen && active ? 15000 : false,
     refetchOnWindowFocus: false,

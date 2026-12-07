@@ -70,6 +70,7 @@ export const nativeExports = [
 ] as const;
 // These optional host capabilities are not needed by every supported build.
 export const optionalNativeExports = [
+  "AdaptiveModalSheet",
   "Composer",
   "SheetPaneHostProvider",
   "projectIconPlaceholderLabelFromDisplayName",

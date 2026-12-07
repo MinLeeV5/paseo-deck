@@ -46,13 +46,19 @@ Each Tab bar follows its active Tab's source workspace. Run its scripts, open fi
 
 Choose which plugin buttons stay in the Tab bar; narrow splits keep the same actions in the overflow menu. Layouts and toolbar preferences are saved per host on the current client.
 
+## Mobile cards and drawers
+
+Add existing Agents, terminals, files, and browser links as cards. Each card shows its project icon and workspace name. Open an Agent card to continue that conversation in the drawer, use the existing terminal, or edit a UTF-8 file up to 1 MB. Browser links open in the device browser.
+
+On compatible mobile Web builds, drawers open at nearly full height. Scroll to the top of the conversation to load older messages. Clients without the full conversation view can send text and read recent replies in the drawer.
+
 ## Requirements and data
 
-Requires **Paseo daemon and client 0.13.0+**. Desktop and Web are supported; native iOS/Android clients are not. Current plugin menus use Simplified Chinese.
+Requires **Paseo daemon and client 0.13.0+** for desktop splits. The mobile card view uses the host's plugin settings API. Agent cards support in-drawer chat and use Paseo's full composer when the client exports `AgentChat`. Current plugin menus use Simplified Chinese.
 
 A board contains up to **8 splits** from one selected host, with no limit on resource Tabs. The add panel reads up to 200 Agents and 200 workspaces. External editor targets depend on Paseo's desktop capabilities; third-party panels keep their own requirements.
 
-Layouts and preferences do not sync between clients. Messages, attachments, and tool results use Paseo's existing host and configured provider connections. Scripts run in their source workspace on the selected host. No separate account or API key is needed for Deck.
+Desktop layouts and preferences are saved on the current client. Mobile card references are shared by clients on the selected host. Messages, attachments, and tool results use Paseo's existing host and configured provider connections. Scripts run in their source workspace on the selected host. No separate account or API key is needed for Deck.
 
 This experimental plugin uses private Paseo UI components. Its daemon-side component reads the installed Paseo web bundle to locate native views, and its client component wraps the host composer to synchronize drafts. It does not change application files. Matching daemon/client builds of 0.13.0, 0.14.0, 0.15.4, and 0.16.0 were tested. Future builds may need adaptation, and an unsupported build displays an error. GitLens, conversation bookmarks, and Keep awake were exercised; other integrations may behave differently.
 
