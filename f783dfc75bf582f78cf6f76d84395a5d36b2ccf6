@@ -1,0 +1,147 @@
+plugin/client/mobile/panels.tsx
+  bb45d57ba5848838 1-27,30-83,85-93,95-99,101-106,110,112-566
+plugin/OVERVIEW.md
+  bb45d57ba5848838 57,61
+plugin/client/directory.ts
+  bb45d57ba5848838 29,70
+tools/mobile-deck.test.mjs
+  bb45d57ba5848838 1-84
+plugin/shared/mobile-deck.ts
+  bb45d57ba5848838 1-13,18,22-89,91-97,99-157
+design/mobile-deck.html
+  bb45d57ba5848838 1-190,192,194-212,223-338,351-830,835-1553
+README.zh-CN.md
+  bb45d57ba5848838 41,57,60,99-110,179,204
+plugin/server/mobile-resources.ts
+  bb45d57ba5848838 1-193
+plugin/client/mobile/picker.tsx
+  bb45d57ba5848838 1-546
+plugin/client/mobile/ui.tsx
+  bb45d57ba5848838 1-3,5-6,8-52,54-90,92-100,102-108,112-114,116-122,127-231,233-339,341-348,350-382,384-388,390-392,395-402,404-407,413-418,421-423,427-428
+design/MOBILE-DECK.md
+  bb45d57ba5848838 1-4,6-23,27-33
+plugin/client/mobile/agent-chat.tsx
+  bb45d57ba5848838 1-215,217-221,224-231,233,249-278,282-299,303-324,328-344,348-367,371-405,407-427
+plugin/client/mobile/data.ts
+  bb45d57ba5848838 1-101
+package.json
+  bb45d57ba5848838 3
+plugin/shared/bridge.ts
+  bb45d57ba5848838 73
+plugin/package.json
+  bb45d57ba5848838 4
+plugin/client/native-types.ts
+  bb45d57ba5848838 66
+plugin/OVERVIEW.zh-CN.md
+  bb45d57ba5848838 57,61
+plugin/client/mobile/screen.tsx
+  bb45d57ba5848838 1-22,24-29,31-72,75-147,159-218,221-225,227-265,267-270,272-319,321-322,324-339,341-342,344-345,349,359-375,377,379-410,450-453,493-495,504-532,536-540,542,546-547,549-550,568-577
+plugin/client/mobile/sheet-layout.tsx
+  bb45d57ba5848838 1-34
+README.md
+  bb45d57ba5848838 41,57,60,99-110,179,204
+plugin/client/sidebar-item.tsx
+  bb45d57ba5848838 36-47
+plugin/index.client.tsx
+  bb45d57ba5848838 1-4,15-17,19-23,30
+plugin/client/tab-context-menu.tsx
+  bb45d57ba5848838 6,8,10,23,59,136-165
+plugin/paseo-plugin.json
+  bb45d57ba5848838 5,9
+plugin/client/web.ts
+  bb45d57ba5848838 55,69,72,74-77,132,167-171,252-255
+plugin/index.server.ts
+  bb45d57ba5848838 3,8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.2",
+  "base_commit_sha": "f783dfc75bf582f78cf6f76d84395a5d36b2ccf6",
+  "prompts": {
+    "a10c06ac7888c711": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a246dd-e68f-7681-96f2-99148a807da9",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 105,
+      "overriden_lines": 0,
+      "token_usage": {
+        "input_tokens": 237112,
+        "output_tokens": 55315,
+        "cache_read_tokens": 13105280,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "bb45d57ba5848838": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24727-6d41-7830-bdef-f92b30bc50b3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 6366,
+      "total_deletions": 240,
+      "accepted_lines": 6032,
+      "overriden_lines": 122,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/ec05f614ec2d469e70bb4deaa82f6f2b3ec0b51b05fc2b9c62ef5859754124a4",
+      "token_usage": {
+        "input_tokens": 1190189,
+        "output_tokens": 325565,
+        "cache_read_tokens": 96863744,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      },
+      "verification_events": [
+        {
+          "kind": "integration_test",
+          "command_skeleton": "for source in packages/server/src/server/agent/providers/mock-slow-provider.ts packages/app/e2e/",
+          "timestamp": "2026-12-06T05:27:37.084316+00:00"
+        },
+        {
+          "kind": "integration_test",
+          "command_skeleton": "sed -n '1,110p' .demo/chat-verify-acp-echo-fixture.cjs && curl -fsSL --max-time 12 https://raw.g",
+          "timestamp": "2026-12-06T05:27:53.615139+00:00"
+        },
+        {
+          "kind": "integration_test",
+          "command_skeleton": "curl -fsSL --max-time 12 'https://raw.githubusercontent.com/getpaseo/paseo/v0.19.2/packages/app/",
+          "timestamp": "2026-12-06T05:30:06.508231+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "rg -n 'FetchAgentTimelineResponseMessageSchema|AgentStreamMessageSchema|AgentSnapshotSchema|Plug",
+          "timestamp": "2026-12-06T06:45:56.632315+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "git diff --check && npx --no-install prettier --check plugin/client/mobile/{agent-chat,panels,sc",
+          "timestamp": "2026-12-06T06:57:38.416636+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "npx --no-install prettier --write plugin/client/mobile/{agent-chat,panels,screen}.tsx && npm run",
+          "timestamp": "2026-12-06T07:00:52.875354+00:00"
+        },
+        {
+          "kind": "unit_test",
+          "command_skeleton": "npm test > .demo/deck-v1.3.0-tests.log 2>&1 && tail -n 18 .demo/deck-v1.3.0-tests.log",
+          "timestamp": "2026-12-07T01:28:05.828330+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck",
+          "timestamp": "2026-12-07T01:28:05.887326+00:00",
+          "session_id": "01a24727-6d41-7830-bdef-f92b30bc50b3"
+        }
+      ],
+      "session_outcome": "committed"
+    }
+  }
+}
