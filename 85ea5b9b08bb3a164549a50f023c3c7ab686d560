@@ -1,0 +1,224 @@
+plugin/client/native-pane.tsx
+  3c555959c9e355c6 38-55,58-63,67-110,119-137,199,204
+tools/workspace-scripts.test.mjs
+  9dc34c1d41f33303 34-39,56,79-80,116-143,145-166
+plugin/client/web.ts
+  3c555959c9e355c6 186,189,191,193-218,220,245,252,260,498
+plugin/client/official-menus.tsx
+  0692a7778bfe7381 32-40,69,141,150-151
+plugin/index.client.tsx
+  0692a7778bfe7381 16,27
+plugin/client/board.tsx
+  0692a7778bfe7381 87,2049-2052
+plugin/client/native-types.ts
+  3c555959c9e355c6 92-102,105
+plugin/client/tab-shortcuts.ts
+  0692a7778bfe7381 1-72
+plugin/shared/bridge.ts
+  3c555959c9e355c6 70-74,110-114,134
+plugin/client/workspace-types.ts
+  0692a7778bfe7381 7-25,96
+tools/bridge.test.mjs
+  3c555959c9e355c6 10-22,28-31,35-36,53-58,62-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.2",
+  "base_commit_sha": "85ea5b9b08bb3a164549a50f023c3c7ab686d560",
+  "prompts": {
+    "0692a7778bfe7381": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2550e-e90b-7f13-b62e-eff0cbd1f480",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 125,
+      "total_deletions": 29,
+      "accepted_lines": 117,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/e43421408d7d6bc94d5debe2131a63726fa32d3d4a2359c886711d20e46f5313",
+      "token_usage": {
+        "input_tokens": 238038,
+        "output_tokens": 24738,
+        "cache_read_tokens": 9698944,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      },
+      "verification_events": [
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck",
+          "timestamp": "2026-12-08T09:53:05.439576+00:00",
+          "session_id": "01a2550e-e90b-7f13-b62e-eff0cbd1f480"
+        },
+        {
+          "kind": "unit_test",
+          "command_skeleton": "npm test",
+          "timestamp": "2026-12-08T09:53:05.499615+00:00",
+          "session_id": "01a2550e-e90b-7f13-b62e-eff0cbd1f480"
+        }
+      ],
+      "session_outcome": "committed"
+    },
+    "3c555959c9e355c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d6-d9f4-7fc3-a7c3-036e5582e8ed",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 483,
+      "total_deletions": 336,
+      "accepted_lines": 384,
+      "overriden_lines": 1,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/05553c397d9f274ba4412a3ead5934acfe3ad8a895ba27c3d6bcf69884e06864",
+      "token_usage": {
+        "input_tokens": 358127,
+        "output_tokens": 86127,
+        "cache_read_tokens": 15263104,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      },
+      "verification_events": [
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck",
+          "timestamp": "2026-12-08T04:10:49.452749+00:00",
+          "session_id": "01a253d6-d9f4-7fc3-a7c3-036e5582e8ed"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "cat plugin/tsconfig.json",
+          "timestamp": "2026-12-08T04:13:05.703779+00:00",
+          "session_id": "01a253d6-d9f4-7fc3-a7c3-036e5582e8ed"
+        },
+        {
+          "kind": "unit_test",
+          "command_skeleton": "npm test -- --test-reporter=spec",
+          "timestamp": "2026-12-08T04:23:46.920402+00:00",
+          "session_id": "01a253d6-d9f4-7fc3-a7c3-036e5582e8ed"
+        }
+      ],
+      "session_outcome": "committed"
+    },
+    "9dc34c1d41f33303": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2550c-ec64-7cc0-a0c8-e5a59977e02d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 236,
+      "total_deletions": 186,
+      "accepted_lines": 61,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/bba9ad721322e07467a67630f116cf0c8bbd167ce98f0d39fc898e69ea14eb81",
+      "token_usage": {
+        "input_tokens": 217534,
+        "output_tokens": 41077,
+        "cache_read_tokens": 9149312,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      },
+      "verification_events": [
+        {
+          "kind": "unit_test",
+          "command_skeleton": "npm test > \"${TMPDIR:-/tmp}/paseo-deck-baseline-tests.log\" 2>&1; deck_test_status=$?; rg -n -A 1",
+          "timestamp": "2026-12-08T04:10:49.507355+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "node --test tools/bridge.test.mjs tools/model.test.mjs && npm run typecheck",
+          "timestamp": "2026-12-08T04:14:47.639629+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "node --test tools/bridge.test.mjs tools/model.test.mjs && npm run typecheck",
+          "timestamp": "2026-12-08T04:15:52.897392+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "git diff --check && node_modules/.bin/prettier --check plugin/client/native-pane.tsx plugin/clie",
+          "timestamp": "2026-12-08T04:19:47.007235+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "node_modules/.bin/prettier --check plugin/client/native-pane.tsx plugin/client/native-types.ts p",
+          "timestamp": "2026-12-08T04:23:46.950535+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "rg -n '抽屉|drawer|AgentChat' README.md [REDACTED] [REDACTED]* && sed -n '1,205p' tools/mobile",
+          "timestamp": "2026-12-08T04:54:05.050432+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "npm run typecheck && ./node_modules/.bin/prettier --check plugin/client/mobile/screen.tsx plugin",
+          "timestamp": "2026-12-08T04:59:27.093890+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck && npm test > /tmp/paseo-deck-mobile-gestures-tests.log 2>&1 && tail -9 /tmp/p",
+          "timestamp": "2026-12-08T05:00:39.355254+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck && npm test",
+          "timestamp": "2026-12-08T09:49:07.520315+00:00",
+          "session_id": "01a2550c-ec64-7cc0-a0c8-e5a59977e02d"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "sed -n '2810,2945p' .demo/ctrl-tab-v020/plugin-reference.md; sed -n '136,171p' .demo/ctrl-tab-v0",
+          "timestamp": "2026-12-08T09:50:14.991957+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck && npm test > .demo/ctrl-tab-v020/test.log 2>&1 && tail -10 .demo/ctrl-tab-v02",
+          "timestamp": "2026-12-08T09:52:15.933596+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "git-ai experience match --error 'Unknown configuration path: plugins.enabled' --command 'paseo d",
+          "timestamp": "2026-12-08T09:52:17.887167+00:00"
+        },
+        {
+          "kind": "lint",
+          "command_skeleton": "git diff --check && node_modules/.bin/prettier --check plugin/client/tab-shortcuts.ts plugin/cli",
+          "timestamp": "2026-12-08T09:53:58.699939+00:00"
+        },
+        {
+          "kind": "type_check",
+          "command_skeleton": "npm run typecheck && npm test > .demo/ctrl-tab-v020/test.log 2>&1 && tail -10 .demo/ctrl-tab-v02",
+          "timestamp": "2026-12-08T09:55:54.007909+00:00"
+        }
+      ],
+      "session_outcome": "committed"
+    },
+    "bb45d57ba5848838": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24727-6d41-7830-bdef-f92b30bc50b3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 5038,
+      "total_deletions": 10,
+      "accepted_lines": 5038,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/70fc36ba7ad9ae20a27b9ad1b34ee6a11f45461b8059f59e6871178329e845f2",
+      "token_usage": {
+        "input_tokens": 1232941,
+        "output_tokens": 349645,
+        "cache_read_tokens": 103406208,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
