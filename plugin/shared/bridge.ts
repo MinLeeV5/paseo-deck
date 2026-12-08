@@ -23,9 +23,6 @@ export const nativeExports = [
   "RetainedPanelActivity",
   "getPanelInstanceAttributes",
   "confirmDialog",
-  "useShortcutKeys",
-  "useKeyboardActionDispatcher",
-  "hasActiveWebOverlay",
   "useProjectIcons",
   "ProjectIconView",
   "WorkspaceScriptsButton",
@@ -70,6 +67,11 @@ export const nativeExports = [
 ] as const;
 // These optional host capabilities are not needed by every supported build.
 export const optionalNativeExports = [
+  "useActionScope",
+  "useActionHandler",
+  "useShortcutKeys",
+  "useKeyboardActionDispatcher",
+  "hasActiveWebOverlay",
   "AdaptiveModalSheet",
   "Composer",
   "SheetPaneHostProvider",
@@ -105,10 +107,11 @@ export function readNativeExport(
 }
 
 function findNativeModule(source: string, name: string): number {
-  // The plugin SDK also exports useTranslation, with a different contract.
-  // getI18n identifies the host's react-i18next module unambiguously.
-  const candidates =
-    name === "useTranslation" ? ["getI18n"] : nativeExportNames(name);
+  // These host modules share hook names with the public plugin SDK.
+  let candidates = nativeExportNames(name);
+  if (name === "useTranslation") candidates = ["getI18n"];
+  if (name === "useActionScope" || name === "useActionHandler")
+    candidates = ["useActionRegistry"];
   for (const candidate of candidates) {
     try {
       return findMetroModule(source, candidate);
@@ -128,7 +131,7 @@ export function resolveNativeModules(source: string): Record<string, number> {
     ["pluginButtonStore", findMetroModule(source, "pluginButtonStore")],
     ...optionalNativeExports.flatMap((name) => {
       try {
-        return [[name, findMetroModule(source, name)]];
+        return [[name, findNativeModule(source, name)]];
       } catch {
         return [];
       }

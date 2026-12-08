@@ -31,7 +31,12 @@ vm.runInNewContext(`(function(require,module,exports){${compiled}\n})`)(
 );
 const { ScriptButton, ScriptMenu } = module.exports;
 
-function harness(lifecycle = "idle") {
+const legacyLinkActions = {
+  resolveLinks: () => ({ selected: null, targets: [] }),
+  selectRoute: () => {},
+};
+
+function harness(lifecycle = "idle", linkActions = legacyLinkActions) {
   const calls = [];
   const client = { host: "script-host" };
   const script = {
@@ -48,6 +53,7 @@ function harness(lifecycle = "idle") {
     hideLabels: true,
     onScriptTerminalStarted: (id) => calls.push(["started", id]),
     onViewTerminal: (id) => calls.push(["view", id]),
+    onOpenUrlInBrowserTab: (url) => calls.push(["open", url]),
   };
   let actions;
   const bridge = {
@@ -70,7 +76,8 @@ function harness(lifecycle = "idle") {
         },
         stop: (name) => calls.push(["stop", name]),
         restart: (name) => calls.push(["restart", name]),
-        resolveLinks: () => ({ selected: null, targets: [] }),
+        ...linkActions,
+        copyUrl: (link) => calls.push(["copy", link]),
         isStartPending: false,
         isStopPending: false,
       };
@@ -106,14 +113,57 @@ test("the native script button opens with actions bound to its host and opens th
   ]);
 });
 
-test("the More menu starts scripts using the selected host client", () => {
-  const { props, bridge, theme, calls } = harness();
-  const menu = ScriptMenu({ ...props, bridge, theme });
-  const row = descendants(menu).find((node) => node.type === "menu-item");
-  row.props.onSelect();
+for (const [name, linkActions] of [
+  ["route links", legacyLinkActions],
+  ["local links", { resolveLocalLink: () => null }],
+]) {
+  test(`the More menu starts scripts using the selected host client with ${name}`, () => {
+    const { props, bridge, theme, calls } = harness("idle", linkActions);
+    const menu = ScriptMenu({ ...props, bridge, theme });
+    const row = descendants(menu).find((node) => node.type === "menu-item");
+    row.props.onSelect();
+    assert.deepEqual(calls, [
+      ["start", "dev"],
+      ["started", "terminal"],
+    ]);
+  });
+}
+
+test("the More menu opens and copies the local service link", () => {
+  const link = { label: "localhost:3000", url: "http://localhost:3000" };
+  const { props, bridge, theme, calls } = harness("running", {
+    resolveLocalLink: () => link,
+  });
+  const nodes = descendants(ScriptMenu({ ...props, bridge, theme }));
+  nodes
+    .find((node) => node.props?.children === `打开 dev · ${link.label}`)
+    .props.onSelect();
+  nodes
+    .find((node) => node.props?.children === "复制 dev 地址")
+    .props.onSelect();
   assert.deepEqual(calls, [
-    ["start", "dev"],
-    ["started", "terminal"],
+    ["open", link.url],
+    ["copy", link],
+  ]);
+});
+
+test("the More menu still selects routes on hosts with route links", () => {
+  const link = { kind: "direct", label: "host:3000", url: "http://host:3000" };
+  const { props, bridge, theme, calls } = harness("running", {
+    resolveLinks: () => ({ selected: link, targets: [link] }),
+    selectRoute: (kind) => calls.push(["selectRoute", kind]),
+  });
+  const nodes = descendants(ScriptMenu({ ...props, bridge, theme }));
+  nodes
+    .find((node) => node.props?.children === `打开 dev · ${link.label}`)
+    .props.onSelect();
+  nodes
+    .find((node) => node.props?.children === "复制 dev 地址")
+    .props.onSelect();
+  assert.deepEqual(calls, [
+    ["selectRoute", link.kind],
+    ["open", link.url],
+    ["copy", link],
   ]);
 });
 

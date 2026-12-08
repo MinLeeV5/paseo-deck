@@ -168,8 +168,6 @@ test("the installed Paseo build exposes the native panel contract", async () => 
     "WorkspaceComposerEditingSessionsProvider",
     "useSessionStore",
     "getHostRuntimeStore",
-    "useShortcutKeys",
-    "useKeyboardActionDispatcher",
     "queryClient",
     "ProjectIconView",
     "useProjectIcons",

@@ -7,26 +7,33 @@ import {
   resolveNativeModules,
 } from "../plugin/shared/bridge.ts";
 
-function bundle(overlayExport) {
-  const names = nativeExports
-    .filter((name) => name !== "hasActiveWebOverlay")
-    .map((name) => (name === "useTranslation" ? "getI18n" : name));
-  names.push("queryClient", "pluginButtonStore");
-  if (overlayExport) names.push(overlayExport);
-  return names
-    .map(
-      (name, index) =>
-        `\n__d(function(g,r,i,a,m,e,d){Object.defineProperty(e,"${name}",{enumerable:true,get:function(){return value}});},${index + 1},[]);`,
-    )
+function bundle(...extraModules) {
+  const required = nativeExports.map((name) =>
+    name === "useTranslation" ? "getI18n" : name,
+  );
+  const modules = [
+    ...[...required, "queryClient", "pluginButtonStore"].map((name) => [name]),
+    ...extraModules,
+  ];
+  return modules
+    .map((names, index) => {
+      const exports = names.map((name) => `e.${name}=function(){};`).join("");
+      return `\n__d(function(g,r,i,a,m,e,d){${exports}},${index + 1},[]);`;
+    })
     .join("");
 }
 
 for (const name of ["hasActiveWebOverlay", "hasActiveOverlay"]) {
   test(`Deck loads the ${name} contract and observes overlay state`, () => {
-    const source = bundle(name);
+    const source = bundle(
+      [name],
+      ["useKeyboardActionDispatcher", "useShortcutKeys"],
+    );
     const ids = resolveNativeModules(source);
     const overlayId = ids.hasActiveWebOverlay;
     assert.ok(Number.isInteger(overlayId));
+    assert.ok(Number.isInteger(ids.useKeyboardActionDispatcher));
+    assert.equal(ids.useActionHandler, undefined);
     let active = false;
     const module = { [name]: () => active };
     const blocked = readNativeExport(module, "hasActiveWebOverlay");
@@ -43,12 +50,25 @@ for (const name of ["hasActiveWebOverlay", "hasActiveOverlay"]) {
   });
 }
 
-test("an unknown overlay contract still prevents unsafe shortcut registration", () => {
-  assert.throws(
-    () => resolveNativeModules(bundle()),
-    /hasActiveWebOverlay.*hasActiveOverlay/,
-  );
+test("a build without keyboard exports can still open native panes", () => {
+  const ids = resolveNativeModules(bundle());
+  assert.ok(Number.isInteger(ids.WorkspacePaneContent));
+  assert.equal(ids.hasActiveWebOverlay, undefined);
+  assert.equal(ids.useKeyboardActionDispatcher, undefined);
+  assert.equal(ids.useActionHandler, undefined);
   assert.equal(readNativeExport({}, "hasActiveWebOverlay"), undefined);
+});
+
+test("v0.20 resolves the host action hooks without the legacy dispatcher", () => {
+  const ids = resolveNativeModules(
+    bundle(
+      ["useActionScope", "useActionHandler"], // Public plugin hooks.
+      ["useActionRegistry", "useActionScope", "useActionHandler"],
+    ),
+  );
+  assert.equal(ids.useKeyboardActionDispatcher, undefined);
+  assert.equal(ids.useActionHandler, nativeExports.length + 4);
+  assert.equal(ids.useActionScope, ids.useActionHandler);
 });
 
 test("Deck resolves its full bridge against the installed Paseo bundle", async () => {

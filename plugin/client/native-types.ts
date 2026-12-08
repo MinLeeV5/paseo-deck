@@ -89,11 +89,20 @@ export interface NativeBridge
     textStyle?: unknown;
   }>;
 
-  useShortcutKeys(action: string): string[][] | null;
-  useKeyboardActionDispatcher(): {
+  useActionScope?(name: string, options: { active: boolean }): unknown;
+  useActionHandler?(
+    actionIds: readonly string[],
+    handler: (invocation: {
+      actionId: string;
+      index?: number;
+    }) => void | { handled: false },
+    options: { scope: unknown },
+  ): void;
+  useShortcutKeys?(action: string): string[][] | null;
+  useKeyboardActionDispatcher?(): {
     dispatch(action: { id: string; scope: string }): boolean;
   };
-  hasActiveWebOverlay(): boolean;
+  hasActiveWebOverlay?(): boolean;
   queryClient: QueryClient;
   bundleName: string;
   moduleIds: Record<string, number>;

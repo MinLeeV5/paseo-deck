@@ -187,7 +187,7 @@ Shortcuts act on the focused split and follow Paseo's configured bindings. These
 | Shortcut                      | Action                                             |
 | ----------------------------- | -------------------------------------------------- |
 | `⌘T` / `⌘W`                   | Add / close a Tab                                  |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous Tab                                |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab`    | Next / previous Tab                                |
 | `⌘⇧]` / `⌘⇧[` (Paseo 0.16+) | Next / previous Tab using native desktop bindings |
 | `⌘⌥1` … `⌘⌥8`                 | Select a Tab by its position                       |
 | `⌘⇧A` / `⌘⇧T`                 | New Agent / terminal in the current workspace      |
@@ -196,7 +196,7 @@ Shortcuts act on the focused split and follow Paseo's configured bindings. These
 | `Shift+F10`                   | Open the focused Tab's context menu                |
 | `Esc`                         | Dismiss a menu or cancel a drag                    |
 
-On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts; unsaved-content checks still apply.
+On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Settings → Shortcuts → Paseo Deck**. Outside Deck, the desktop app uses `Ctrl+Tab` and `Ctrl+Shift+Tab` to switch workspaces. On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts, with unsaved-content checks still in effect.
 
 ## Scope and compatibility
 

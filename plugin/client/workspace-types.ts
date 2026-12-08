@@ -4,7 +4,25 @@ import type { Pane, Target } from "../shared/model";
 import type { PaseoWorkspace } from "./paseo-types";
 
 type UI = ComponentType<{ children?: ReactNode; [key: string]: unknown }>;
-type ServiceLink = { kind: string; label: string; url: string };
+type ServiceLink = { label: string; url: string; kind?: string };
+type WorkspaceScript = PaseoWorkspace["scripts"][number];
+type WorkspaceScriptActions = {
+  start(name: string): void;
+  stop(name: string): void;
+  restart(name: string): void;
+  copyUrl(link: ServiceLink): void;
+  isStartPending: boolean;
+  isStopPending: boolean;
+} & (
+  | {
+      resolveLinks(script: WorkspaceScript): {
+        selected: ServiceLink | null;
+        targets: ServiceLink[];
+      };
+      selectRoute(kind: string): void;
+    }
+  | { resolveLocalLink(script: WorkspaceScript): ServiceLink | null }
+);
 type OpenTarget =
   | {
       source: "desktop";
@@ -75,19 +93,7 @@ export interface WorkspaceBridge {
     workspaceId: string;
     scripts: PaseoWorkspace["scripts"];
     onScriptTerminalStarted(id: string): void;
-  }): {
-    start(name: string): void;
-    stop(name: string): void;
-    restart(name: string): void;
-    copyUrl(link: ServiceLink): void;
-    selectRoute(kind: string): void;
-    resolveLinks(script: PaseoWorkspace["scripts"][number]): {
-      selected: ServiceLink | null;
-      targets: ServiceLink[];
-    };
-    isStartPending: boolean;
-    isStopPending: boolean;
-  };
+  }): WorkspaceScriptActions;
   usePreferredEditor(input: { serverId: string; projectId: string | null }): {
     preferredEditorId: string | null | undefined;
     updatePreferredEditor(id: string): Promise<void>;

@@ -84,6 +84,7 @@ import {
 } from "../shared/split-tree";
 import { TabDragLayer } from "./tab-drag-layer";
 import { NativeKeyboard } from "./native-pane";
+import { DeckTabShortcuts } from "./tab-shortcuts";
 import {
   ResourcePicker,
   type PaneMenuAction,
@@ -2044,6 +2045,11 @@ function HostBoard({
         onNewAgent={createAgent}
         onNewTerminal={newTerminal}
         onSplit={openSplit}
+      />
+      <DeckTabShortcuts
+        active={routeActive}
+        pickerOpen={picker !== null}
+        onCycleTab={cycleCurrentTab}
       />
       {layout.compact && board.groups.length > 1 && (
         <View

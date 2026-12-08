@@ -29,6 +29,15 @@ function useScriptActions(bridge: NativeBridge, props: ScriptMenuProps) {
   return bridge.useWorkspaceScriptActions({ ...props, client });
 }
 
+function resolveScriptLinks(
+  actions: ReturnType<NativeBridge["useWorkspaceScriptActions"]>,
+  script: PaseoWorkspace["scripts"][number],
+) {
+  if ("resolveLinks" in actions) return actions.resolveLinks(script);
+  const link = actions.resolveLocalLink(script);
+  return { selected: link, targets: link ? [link] : [] };
+}
+
 export function ScriptButton({
   bridge,
   ...props
@@ -57,7 +66,7 @@ export function ScriptMenu({
           script.terminalId && props.liveTerminalIds.includes(script.terminalId)
             ? script.terminalId
             : null;
-        const links = actions.resolveLinks(script);
+        const links = resolveScriptLinks(actions, script);
         return (
           <View key={script.scriptName}>
             <View
@@ -129,7 +138,7 @@ export function ScriptMenu({
             </View>
             {links.targets.map((link) => (
               <bridge.MenuItem
-                key={link.kind}
+                key={link.kind ?? link.url}
                 leading={
                   <Icon
                     name="ExternalLink"
@@ -138,7 +147,8 @@ export function ScriptMenu({
                   />
                 }
                 onSelect={() => {
-                  actions.selectRoute(link.kind);
+                  if ("selectRoute" in actions && link.kind !== undefined)
+                    actions.selectRoute(link.kind);
                   openUrl(link.url);
                 }}
               >

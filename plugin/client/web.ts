@@ -183,33 +183,41 @@ export async function loadNativeBridge(
       .find((value) => /\/_expo\/static\/js\/web\/index-[^/]+\.js/.test(value));
     if (!url) throw new Error("无法识别当前 Paseo 构建，已停止加载原生面板。");
     const bundleName = url.split("/").pop()!.split("?")[0];
-    let info: BridgeInfo;
+    let source: string | undefined;
     try {
       const response = await fetch(url);
-      if (!response.ok) throw new Error("Cannot read current bundle");
-      const source = await response.text();
-      info = { bundleName, moduleIds: resolveNativeModules(source) };
+      if (response.ok) source = await response.text();
     } catch {
-      info = await fallback();
-      if (info.bundleName !== bundleName)
-        throw new Error("客户端与本机原生桥接构建不匹配，已停止加载。");
+      // Some packaged clients need the daemon to read the local bundle.
     }
-    const exports = Object.fromEntries(
-      [
-        ...nativeExports,
-        ...optionalNativeExports.filter(
-          (name) => info.moduleIds[name] !== undefined,
-        ),
-      ].map((name) => {
-        const value = readNativeExport(window.__r!(info.moduleIds[name]), name);
-        if (
-          typeof value !== "function" &&
-          !(value && typeof value === "object" && "$$typeof" in value)
-        )
-          throw new Error(`原生入口 ${name} 已变化，已停止加载。`);
-        return [name, value];
+    const info =
+      source !== undefined
+        ? { bundleName, moduleIds: resolveNativeModules(source) }
+        : await fallback();
+    if (info.bundleName !== bundleName)
+      throw new Error("客户端与本机原生桥接构建不匹配，已停止加载。");
+    const readExport = (name: string) => {
+      const id = info.moduleIds[name];
+      const value =
+        id === undefined ? undefined : readNativeExport(window.__r!(id), name);
+      if (
+        typeof value !== "function" &&
+        !(value && typeof value === "object" && "$$typeof" in value)
+      )
+        throw new Error(`原生入口 ${name} 已变化，已停止加载。`);
+      return value;
+    };
+    const exports = Object.fromEntries([
+      ...nativeExports.map((name) => [name, readExport(name)]),
+      ...optionalNativeExports.flatMap((name) => {
+        if (info.moduleIds[name] === undefined) return [];
+        try {
+          return [[name, readExport(name)]];
+        } catch {
+          return [];
+        }
       }),
-    );
+    ]);
     (exports.ensurePanelsRegistered as () => void)();
     const queryClient = window.__r(info.moduleIds.queryClient).queryClient;
     if (
@@ -234,14 +242,14 @@ export async function loadNativeBridge(
     // Both Deck and retained workspace panes render this native export. Keep
     // their editors in sync through the existing draft source, without writing
     // back to the store or adding hooks to an already mounted host component.
-    if (!composerPatch && info.moduleIds.Composer !== undefined) {
+    if (!composerPatch && exports.Composer) {
       const module = window.__r(info.moduleIds.Composer);
       const original = module.Composer as ComponentType<NativeComposerProps>;
       const { Component: wrapped, dispose } = syncNativeComposer(original);
       module.Composer = wrapped;
       composerPatch = { module, original, wrapped, dispose };
     }
-    if (!subagentTrackPatch && info.moduleIds.SubagentsTrack !== undefined) {
+    if (!subagentTrackPatch && exports.SubagentsTrack) {
       const module = window.__r(info.moduleIds.SubagentsTrack);
       const original =
         module.SubagentsTrack as ComponentType<SubagentTrackProps>;
@@ -249,10 +257,7 @@ export async function loadNativeBridge(
       module.SubagentsTrack = wrapped;
       subagentTrackPatch = { module, original, wrapped };
     }
-    if (
-      !disposeMobileSheetLayout &&
-      info.moduleIds.AdaptiveModalSheet !== undefined
-    ) {
+    if (!disposeMobileSheetLayout && exports.AdaptiveModalSheet) {
       disposeMobileSheetLayout = installMobileSheetLayout(
         window.__r(info.moduleIds.AdaptiveModalSheet),
       );
@@ -490,8 +495,7 @@ export function onPageExit(callback: () => void): () => void {
   return () => window.removeEventListener("pagehide", callback);
 }
 
-// Plugin routes are excluded by Paseo's workspace shortcut router. Reuse its
-// configured chord and action dispatcher, so native Composer handles focus.
+// Legacy Paseo excludes plugin routes from its workspace shortcut router.
 export function onNativeActionShortcut(
   chord: string[][],
   blocked: () => boolean,

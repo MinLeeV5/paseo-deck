@@ -13,6 +13,7 @@ import {
 } from "./client/web";
 import { installNativeDeckEntries } from "./client/native-entry";
 import { MobileDeck } from "./client/mobile/screen";
+import { registerDeckTabShortcuts } from "./client/tab-shortcuts";
 
 function DeckScreen(props: PluginScreenProps) {
   return usesMobileDeck(props.layout) ? (
@@ -23,6 +24,7 @@ function DeckScreen(props: PluginScreenProps) {
 }
 
 export default function contribute(client: PluginClientContext) {
+  registerDeckTabShortcuts(client);
   client.addScreen({
     id: "main",
     // Paseo requires a non-empty title; leave the header label visually empty.

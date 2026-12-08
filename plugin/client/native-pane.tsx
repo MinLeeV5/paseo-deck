@@ -35,14 +35,39 @@ type NativeKeyboardProps = {
 export const NativeKeyboard = memo(function NativeKeyboard(
   props: NativeKeyboardProps,
 ) {
+  const {
+    useActionScope,
+    useActionHandler,
+    useShortcutKeys,
+    useKeyboardActionDispatcher,
+    hasActiveWebOverlay,
+  } = props.bridge;
+  if (useActionScope && useActionHandler) {
+    return (
+      <ActionBindings
+        {...props}
+        useActionScope={useActionScope}
+        useActionHandler={useActionHandler}
+      />
+    );
+  }
+  if (!useShortcutKeys || !useKeyboardActionDispatcher || !hasActiveWebOverlay)
+    return null;
   return (
     <QueryClientProvider client={props.bridge.queryClient}>
-      <KeyboardBindings {...props} />
+      <LegacyKeyboardBindings
+        {...props}
+        useShortcutKeys={useShortcutKeys}
+        useKeyboardActionDispatcher={useKeyboardActionDispatcher}
+        hasActiveWebOverlay={hasActiveWebOverlay}
+      />
     </QueryClientProvider>
   );
 });
-function KeyboardBindings({
-  bridge,
+
+function ActionBindings({
+  useActionScope,
+  useActionHandler,
   enabled,
   onNewTab,
   onCloseTab,
@@ -51,19 +76,65 @@ function KeyboardBindings({
   onNewAgent,
   onNewTerminal,
   onSplit,
-}: NativeKeyboardProps) {
-  const keys = bridge.useShortcutKeys("focus-message-input");
-  const interruptKeys = bridge.useShortcutKeys("agent-interrupt");
-  const newTabKeys = bridge.useShortcutKeys("workspace-tab-new");
-  const closeTabKeys = bridge.useShortcutKeys("workspace-tab-close-current");
-  const nextTabKeys = bridge.useShortcutKeys("workspace-tab-next");
-  const previousTabKeys = bridge.useShortcutKeys("workspace-tab-prev");
-  const jumpTabKeys = bridge.useShortcutKeys("workspace-tab-jump-index");
-  const newAgentKeys = bridge.useShortcutKeys("workspace-tab-target-agent");
-  const newTerminalKeys = bridge.useShortcutKeys("workspace-terminal-new");
-  const splitRightKeys = bridge.useShortcutKeys("workspace-pane-split-right");
-  const splitDownKeys = bridge.useShortcutKeys("workspace-pane-split-down");
-  const dispatcher = bridge.useKeyboardActionDispatcher();
+}: NativeKeyboardProps &
+  Required<Pick<NativeBridge, "useActionScope" | "useActionHandler">>) {
+  const scope = useActionScope("paseo-deck/board", { active: enabled });
+  const handlers: Record<
+    string,
+    (index?: number) => void | { handled: false }
+  > = {
+    "paseo/workspace.tab.menu.open": onNewTab,
+    "paseo/workspace.tab.close-current": onCloseTab,
+    "paseo/workspace.tab.next": () => onCycleTab(1),
+    "paseo/workspace.tab.previous": () => onCycleTab(-1),
+    "paseo/workspace.tab.navigate.index": (index) => {
+      if (index === undefined) return { handled: false };
+      onJumpTab(index - 1);
+    },
+    "paseo/workspace.tab.target.agent": onNewAgent,
+    "paseo/workspace.terminal.new": onNewTerminal,
+    "paseo/workspace.pane.split.right": () => onSplit("row"),
+    "paseo/workspace.pane.split.down": () => onSplit("column"),
+  };
+  useActionHandler(
+    Object.keys(handlers),
+    ({ actionId, index }) => handlers[actionId](index),
+    { scope },
+  );
+  return null;
+}
+
+function LegacyKeyboardBindings({
+  useShortcutKeys,
+  useKeyboardActionDispatcher,
+  hasActiveWebOverlay,
+  enabled,
+  onNewTab,
+  onCloseTab,
+  onCycleTab,
+  onJumpTab,
+  onNewAgent,
+  onNewTerminal,
+  onSplit,
+}: NativeKeyboardProps &
+  Required<
+    Pick<
+      NativeBridge,
+      "useShortcutKeys" | "useKeyboardActionDispatcher" | "hasActiveWebOverlay"
+    >
+  >) {
+  const keys = useShortcutKeys("focus-message-input");
+  const interruptKeys = useShortcutKeys("agent-interrupt");
+  const newTabKeys = useShortcutKeys("workspace-tab-new");
+  const closeTabKeys = useShortcutKeys("workspace-tab-close-current");
+  const nextTabKeys = useShortcutKeys("workspace-tab-next");
+  const previousTabKeys = useShortcutKeys("workspace-tab-prev");
+  const jumpTabKeys = useShortcutKeys("workspace-tab-jump-index");
+  const newAgentKeys = useShortcutKeys("workspace-tab-target-agent");
+  const newTerminalKeys = useShortcutKeys("workspace-terminal-new");
+  const splitRightKeys = useShortcutKeys("workspace-pane-split-right");
+  const splitDownKeys = useShortcutKeys("workspace-pane-split-down");
+  const dispatcher = useKeyboardActionDispatcher();
   useEffect(() => {
     if (!enabled) return;
     const cycle = (direction: -1 | 1) => () => {
@@ -125,12 +196,12 @@ function KeyboardBindings({
     ];
     const cleanups = bindings.flatMap(([chord, dispatch]) =>
       chord?.length
-        ? [onNativeActionShortcut(chord, bridge.hasActiveWebOverlay, dispatch)]
+        ? [onNativeActionShortcut(chord, hasActiveWebOverlay, dispatch)]
         : [],
     );
     return () => cleanups.forEach((cleanup) => cleanup());
   }, [
-    bridge,
+    hasActiveWebOverlay,
     enabled,
     keys,
     interruptKeys,
