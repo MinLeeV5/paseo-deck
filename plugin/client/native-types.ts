@@ -18,6 +18,7 @@ export interface NativeTabPresentation {
   label: string;
   titleState: "ready" | "loading";
   statusBucket: NativeStatusBucket | null;
+  icon?: ComponentType<{ size: number; color: string }>;
 }
 
 export interface NativeFileEntry {

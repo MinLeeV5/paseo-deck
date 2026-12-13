@@ -12,7 +12,11 @@ import {
 } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { Pane, RelatedTabs, TabGroup, Target } from "../shared/model";
-import type { NativeBridge, NativeStatusBucket } from "./native-types";
+import type {
+  NativeBridge,
+  NativeStatusBucket,
+  NativeTabPresentation,
+} from "./native-types";
 import type { Directory } from "./directory";
 import { IconButton, targetIcons } from "./compact-ui";
 import { WorkspaceIcon } from "./workspace-icon";
@@ -297,19 +301,29 @@ const Tab = memo(function Tab(props: TabProps) {
         serverId={pane.serverId}
         workspaceId={pane.workspaceId}
       >
-        {(presentation) => (
-          <TabButton
-            {...props}
-            title={
-              presentation.titleState === "ready" &&
-              presentation.label &&
-              !(browser && presentation.label === "about:blank")
-                ? presentation.label
-                : props.title
-            }
-            statusBucket={browser ? null : presentation.statusBucket}
-          />
-        )}
+        {(presentation) => {
+          const titleReady = presentation.titleState === "ready";
+          // The host can use Codex as a placeholder while Agent metadata loads.
+          const providerIcon =
+            pane.target.kind === "agent" &&
+            (titleReady || presentation.statusBucket !== null)
+              ? presentation.icon
+              : undefined;
+          return (
+            <TabButton
+              {...props}
+              title={
+                titleReady &&
+                presentation.label &&
+                !(browser && presentation.label === "about:blank")
+                  ? presentation.label
+                  : props.title
+              }
+              statusBucket={browser ? null : presentation.statusBucket}
+              providerIcon={providerIcon}
+            />
+          );
+        }}
       </bridge.WorkspaceTabPresentationResolver>
     </QueryClientProvider>
   );
@@ -323,6 +337,7 @@ const TabButton = memo(function TabButton({
   directory,
   title,
   statusBucket = null,
+  providerIcon: ProviderIcon,
   selected,
   bridge,
   theme,
@@ -334,7 +349,10 @@ const TabButton = memo(function TabButton({
   onArchiveWorkspace,
   onCloseRelated,
   onResourceChanged,
-}: TabProps & { statusBucket?: NativeStatusBucket | null }) {
+}: TabProps & {
+  statusBucket?: NativeStatusBucket | null;
+  providerIcon?: NativeTabPresentation["icon"];
+}) {
   const [hovered, setHovered] = useState(false),
     [focused, setFocused] = useState(false);
   const colors = theme.colors;
@@ -474,6 +492,28 @@ const TabButton = memo(function TabButton({
                   {workspaceInitial}
                 </Text>
               </View>
+              {ProviderIcon && (
+                <View
+                  testID={`split-tab-provider-${pane.id}`}
+                  pointerEvents="none"
+                  aria-hidden
+                  style={{
+                    position: "absolute",
+                    left: -2,
+                    bottom: -2,
+                    width: 9,
+                    height: 9,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 5,
+                    borderWidth: 1,
+                    borderColor: colors.border,
+                    backgroundColor: colors[backdrop],
+                  }}
+                >
+                  <ProviderIcon size={7} color={colors.foreground} />
+                </View>
+              )}
             </View>
           ) : (
             <View
