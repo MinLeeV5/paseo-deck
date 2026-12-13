@@ -1,0 +1,75 @@
+plugin/client/native-types.ts
+  2606de488f0d9459 21
+plugin/client/pane-frame.tsx
+  2606de488f0d9459 15-19,304-326,340,352-355,495-516
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.6",
+  "base_commit_sha": "d5dd2da2c88525b9ee4149b2a48ec70060b7178d",
+  "prompts": {
+    "2606de488f0d9459": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26e1b-2b04-7ff2-bb9d-7b4e3008965c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 85,
+      "total_deletions": 28457,
+      "accepted_lines": 61,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/5175b09e46243a9d0f730edf789c944580bbf9424de5e8013a7e99b44d6342d5",
+      "token_usage": {
+        "input_tokens": 656804,
+        "output_tokens": 39593,
+        "cache_read_tokens": 10035200,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "415f205afecd1c39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255f7-3692-7252-abd3-8e7793ac3b4b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 1660,
+      "total_deletions": 503,
+      "accepted_lines": 1476,
+      "overriden_lines": 9,
+      "messages_url": "https://gitai.cvte.com/cas/c7829d7a87c4cfeee0a4c878afcbda9fc3bc0fe3a87db58034242f11e2df3bbd",
+      "token_usage": {
+        "input_tokens": 227685,
+        "output_tokens": 82618,
+        "cache_read_tokens": 19363072,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "9dc34c1d41f33303": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2550c-ec64-7cc0-a0c8-e5a59977e02d",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 28413,
+      "total_deletions": 0,
+      "accepted_lines": 0,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/6012e7df8a289e6c523eac472d2996e3022d8d587036e654bc01878f6ac48bd4",
+      "token_usage": {
+        "input_tokens": 483271,
+        "output_tokens": 63630,
+        "cache_read_tokens": 17981184,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
