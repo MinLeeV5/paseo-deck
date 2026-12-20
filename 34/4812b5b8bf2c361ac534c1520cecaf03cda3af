@@ -1,0 +1,183 @@
+plugin/client/tab-context-menu.tsx
+  415f205afecd1c39 6,8-12,63,140-144,151,153,159-167
+tools/bridge.test.mjs
+  9402b4f389a86b48 56-60,67-94,118-124
+plugin/client/native-pane.tsx
+  9402b4f389a86b48 18-23,311-337,415,432,500,503,524-529,538-549
+plugin/client/mobile/screen.tsx
+  2606de488f0d9459 627,633-648,657-668,673-674,684-692,764,786-792,809-815,849
+  415f205afecd1c39 22-30,43-48,110-126,128-132,134-142,145-148,157-161,211-212,214-230,235-238,274-277,327-329,332-334,346-352,397-404,406-410,412-423,470-473,475,494,496-497,499-528,548-569,578-581,649-656,669-672,675-683,693-744,750,758-762,799,841-848,857,864,874,884
+plugin/client/sidebar-item.tsx
+  9402b4f389a86b48 18-21,207-210,214
+  415f205afecd1c39 22,26-27,63-65
+plugin/shared/model.ts
+  415f205afecd1c39 2,11,23-26,65-66
+README.md
+  415f205afecd1c39 101,109,179
+plugin/index.client.tsx
+  415f205afecd1c39 4,6,19,30-38,44,49,60,63
+plugin/client/pane-frame.tsx
+  415f205afecd1c39 25-26,296-299,684-690
+  9402b4f389a86b48 15-19,290-293,309,333,351,366,383-384,574-587,691-728,751-756
+README.zh-CN.md
+  415f205afecd1c39 101,109,115,179
+plugin/client/mobile/data.ts
+  415f205afecd1c39 4,6,33-95
+plugin/client/compact-ui.tsx
+  415f205afecd1c39 12
+plugin/client/native-types.ts
+  9402b4f389a86b48 21,31-46,55,88,133-144,152-158,166,170,184
+plugin/client/board.tsx
+  2606de488f0d9459 2430
+  9402b4f389a86b48 47,925,1258,1383-1386,1467
+  415f205afecd1c39 51,54,57-65,125-137,179-180,203,205,213-214,216-218,227-228,345-348,547,715,1066,1089-1092,1184-1186,1296,1547-1548,1609,1611-1617,1631,1643,1652-1681,1687-1692,1701,2417-2429
+plugin/client/board-state.ts
+  415f205afecd1c39 1-240
+plugin/shared/board-sync.ts
+  415f205afecd1c39 1-137
+plugin/client/deck-entry.ts
+  415f205afecd1c39 91-96,99,103
+plugin/client/mobile/sheet-layout.tsx
+  3c555959c9e355c6 3,13,16-18
+plugin/client/native-entry.tsx
+  415f205afecd1c39 22,26,36-39,155,245,247-249
+plugin/index.server.ts
+  415f205afecd1c39 4,9
+plugin/client/mobile/picker.tsx
+  415f205afecd1c39 490
+tools/board-sync.test.mjs
+  415f205afecd1c39 1-193
+plugin/OVERVIEW.zh-CN.md
+  415f205afecd1c39 47,51,61
+plugin/client/resource-picker.tsx
+  9402b4f389a86b48 27-31,1543-1546,1550
+  bb45d57ba5848838 25,62,139-141,631-633,1633,1661-1671,1682-1722
+plugin/client/mobile/ui.tsx
+  2606de488f0d9459 21,277,384,390,394,413,416
+plugin/client/board-sync.ts
+  415f205afecd1c39 1-271
+plugin/client/web.ts
+  415f205afecd1c39 2
+plugin/shared/mobile-deck.ts
+  415f205afecd1c39 40
+plugin/client/provider-icons.ts
+  bb45d57ba5848838 1-22
+plugin/shared/bridge.ts
+  9402b4f389a86b48 77-89
+plugin/server/board-sync.ts
+  415f205afecd1c39 1-44
+plugin/OVERVIEW.md
+  415f205afecd1c39 47,51,61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.6",
+  "base_commit_sha": "344812b5b8bf2c361ac534c1520cecaf03cda3af",
+  "prompts": {
+    "2606de488f0d9459": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26e1b-2b04-7ff2-bb9d-7b4e3008965c",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 7,
+      "total_deletions": 23,
+      "accepted_lines": 457,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/d18b8422843f7e82c04cd4eafbf66243521a8be2bbce56f382ea5798afbbbff2",
+      "token_usage": {
+        "input_tokens": 701779,
+        "output_tokens": 41697,
+        "cache_read_tokens": 11341568,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "3c555959c9e355c6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253d6-d9f4-7fc3-a7c3-036e5582e8ed",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 5,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/d4aa4caa46c48b74b8bc4321d315d3fa1d35a99aec153ea7ce0e081e7a48091d",
+      "token_usage": {
+        "input_tokens": 358127,
+        "output_tokens": 86127,
+        "cache_read_tokens": 15263104,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "415f205afecd1c39": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255f7-3692-7252-abd3-8e7793ac3b4b",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 1448,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/830df6160d55775745e5c5636e71204ac7900890ba32867a8e402446c1c15a3a",
+      "token_usage": {
+        "input_tokens": 227685,
+        "output_tokens": 82618,
+        "cache_read_tokens": 19363072,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "9402b4f389a86b48": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28ea4-25b4-7ab1-a1d8-51a948bc7d67",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 15950,
+      "total_deletions": 77,
+      "accepted_lines": 15919,
+      "overriden_lines": 1,
+      "messages_url": "https://gitai.cvte.com/cas/b7cbf97ed499df98481a940563afb6a0a52721d5b13f83dd61a38a0c9f9084b5",
+      "token_usage": {
+        "input_tokens": 1073692,
+        "output_tokens": 101458,
+        "cache_read_tokens": 45522234,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "bb45d57ba5848838": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24727-6d41-7830-bdef-f92b30bc50b3",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 5038,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/1c3726fb3d659747063477e689850c4a29df621f8537f1325e3ea78d865337fb",
+      "token_usage": {
+        "input_tokens": 1232941,
+        "output_tokens": 349645,
+        "cache_read_tokens": 103406208,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
