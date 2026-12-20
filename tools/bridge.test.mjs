@@ -53,10 +53,43 @@ for (const name of ["hasActiveWebOverlay", "hasActiveOverlay"]) {
 test("a build without keyboard exports can still open native panes", () => {
   const ids = resolveNativeModules(bundle());
   assert.ok(Number.isInteger(ids.WorkspacePaneContent));
+  assert.equal(
+    ids.WorkspaceFocusProvider,
+    undefined,
+    "Paseo 0.22 moved pane focus into WorkspacePaneContent",
+  );
   assert.equal(ids.hasActiveWebOverlay, undefined);
   assert.equal(ids.useKeyboardActionDispatcher, undefined);
   assert.equal(ids.useActionHandler, undefined);
   assert.equal(readNativeExport({}, "hasActiveWebOverlay"), undefined);
+});
+
+test("older builds may still provide the optional workspace focus wrapper", () => {
+  const ids = resolveNativeModules(bundle(["WorkspaceFocusProvider"]));
+  assert.ok(Number.isInteger(ids.WorkspaceFocusProvider));
+});
+
+test("v0.22 exposes the retained panel wrapper as an optional capability", () => {
+  const ids = resolveNativeModules(bundle(["RetainedPanel"]));
+  assert.ok(Number.isInteger(ids.RetainedPanel));
+});
+
+test("v0.22 exposes the workspace context factories used by Deck sheets", () => {
+  const ids = resolveNativeModules(
+    bundle([
+      "WorkspaceProvider",
+      "WorkspaceScreenModelProvider",
+      "createWorkspaceScreenModel",
+      "createWorkspaceHostPort",
+    ]),
+  );
+  for (const name of [
+    "WorkspaceProvider",
+    "WorkspaceScreenModelProvider",
+    "createWorkspaceScreenModel",
+    "createWorkspaceHostPort",
+  ])
+    assert.ok(Number.isInteger(ids[name]), `${name} is available`);
 });
 
 test("v0.20 resolves the host action hooks without the legacy dispatcher", () => {
@@ -82,4 +115,11 @@ test("Deck resolves its full bridge against the installed Paseo bundle", async (
   const ids = resolveNativeModules(await readFile(`${base}${path}`, "utf8"));
   for (const name of [...nativeExports, "queryClient", "pluginButtonStore"])
     assert.ok(Number.isInteger(ids[name]), `${name} is available`);
+  for (const name of [
+    "WorkspaceProvider",
+    "WorkspaceScreenModelProvider",
+    "createWorkspaceScreenModel",
+    "createWorkspaceHostPort",
+  ])
+    assert.ok(Number.isInteger(ids[name]), `${name} is available in v0.22`);
 });

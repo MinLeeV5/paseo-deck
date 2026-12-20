@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mobilePageUrl } from "./mobile-deck.ts";
 import {
   reconcileSplitTree,
   splitGroupIds,
@@ -7,6 +8,7 @@ import {
 
 export const MAX_SPLITS = 8;
 export const SPLIT_LIMIT_MESSAGE = `最多显示 ${MAX_SPLITS} 个分屏，请先关闭一个分屏。`;
+const webUrl = z.string().refine((url) => mobilePageUrl(url) === url);
 
 export const targetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("agent"), agentId: z.string().min(1) }),
@@ -18,6 +20,10 @@ export const targetSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("terminal"), terminalId: z.string().min(1) }),
   z.object({ kind: z.literal("browser"), browserId: z.string().min(1) }),
+  z.object({
+    kind: z.literal("web_link"),
+    url: webUrl,
+  }),
   z
     .object({
       kind: z.literal("plugin"),
@@ -56,6 +62,8 @@ export const paneSchema = z.object({
   title: z.string(),
   target: targetSchema,
   state: z.json().optional(),
+  deviceId: z.string().min(1).optional(),
+  sharedUrl: webUrl.optional(),
   presentation: z.enum(["tab", "inspector"]).optional(),
   openerTabId: z.string().optional(),
 });

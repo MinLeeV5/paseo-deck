@@ -487,7 +487,7 @@ export function MobilePicker({
           <>
             <MobileMessage
               theme={theme}
-              text="添加已有网页的链接，在手机浏览器中打开。桌面 Deck 的浏览器标签菜单也可以发送当前页面。"
+              text="添加网页链接后，连接同一主机的设备都可以打开。"
             />
             <View style={[s.row, { flexWrap: "wrap" }]}>
               <TextInput

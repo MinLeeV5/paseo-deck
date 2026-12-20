@@ -11,7 +11,6 @@ export const nativeExports = [
   "ensurePanelsRegistered",
   "WorkspaceComposerEditingSessionsProvider",
   "ComposerEditingSessionsProvider",
-  "WorkspaceFocusProvider",
   "DiffDocumentWorkspaceCacheProvider",
   "AssistantFileLinkResolverProvider",
   "useHostRuntimeClient",
@@ -75,6 +74,19 @@ export const optionalNativeExports = [
   "AdaptiveModalSheet",
   "Composer",
   "SheetPaneHostProvider",
+  // Paseo 0.22 moved the workspace context used by sheet content out of the
+  // old focus wrapper. Deck can provide that context for retained native
+  // panes when these factories are available.
+  "WorkspaceProvider",
+  "WorkspaceScreenModelProvider",
+  "createWorkspaceScreenModel",
+  "createWorkspaceHostPort",
+  // Paseo 0.22 uses this wrapper for hidden mounted panels. It also carries
+  // the retained-panel activity context used by native panel hooks.
+  "RetainedPanel",
+  // Paseo 0.22 provides pane focus from WorkspacePaneContent itself. Older
+  // builds still expose this wrapper, so keep it optional for compatibility.
+  "WorkspaceFocusProvider",
   "projectIconPlaceholderLabelFromDisplayName",
   "getIsElectron",
   "createWorkspaceBrowser",

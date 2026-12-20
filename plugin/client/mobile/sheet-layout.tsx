@@ -1,28 +1,21 @@
 import { createContext, useContext, type ComponentType } from "react";
 
-type SheetLayout = "resource" | "picker";
-export const MobileSheetLayout = createContext<SheetLayout | null>(null);
+export const ExpandMobileSheet = createContext(false);
 
 const expandedSnapPoints = ["90%"];
 
 export function installMobileSheetLayout(module: Record<string, unknown>) {
   const Original = module.AdaptiveModalSheet as ComponentType<{
     snapPoints?: string[];
-    header?: unknown;
   }>;
 
   const Sheet: typeof Original = (props) => {
-    const layout = useContext(MobileSheetLayout);
-    if (!layout) return <Original {...props} />;
+    if (!useContext(ExpandMobileSheet)) return <Original {...props} />;
 
     return (
-      <MobileSheetLayout.Provider value={null}>
-        <Original
-          {...props}
-          snapPoints={expandedSnapPoints}
-          header={layout === "resource" ? undefined : props.header}
-        />
-      </MobileSheetLayout.Provider>
+      <ExpandMobileSheet.Provider value={false}>
+        <Original {...props} snapPoints={expandedSnapPoints} />
+      </ExpandMobileSheet.Provider>
     );
   };
 

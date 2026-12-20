@@ -7,7 +7,6 @@ import type {
 } from "@getpaseo/plugin/server";
 import {
   isWorkspaceRelativePath,
-  mobileDeckSettings,
   mobileDirectoryRpc,
   mobileProjectIconRpc,
   readMobileFileRpc,
@@ -128,7 +127,6 @@ async function workspaceDirectory(
 }
 
 export function registerMobileResources(server: PluginServerContext) {
-  server.registerSettings?.(mobileDeckSettings);
   server.handle(mobileProjectIconRpc, async ({ projectId }) => {
     const { icon } = await withHostDaemon((client) =>
       client.getProjectIcon(projectId),

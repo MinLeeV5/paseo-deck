@@ -19,12 +19,11 @@ import { isAgentInDeck, workspaceDeckGroups } from "./deck-entry";
 import { createWorkspaceAutoTitles } from "./workspace-auto-title";
 import type { PaseoAgent, PaseoWorkspace } from "./paseo-types";
 import {
+  editBoard,
   joinAgentToDeck,
-  publishBoardSnapshot,
   readBoardSnapshot,
-  saveBoard,
   subscribeBoardSnapshot,
-} from "./web";
+} from "./board-state";
 import {
   NATIVE_DECK_JOIN,
   createNativeWorkspaceJoins,
@@ -34,7 +33,10 @@ import {
 const requestId = () =>
   `native-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
-export function installNativeDeckEntries(client: PluginClientContext) {
+export function installNativeDeckEntries(
+  client: PluginClientContext,
+  connectBoard: (hostId: string) => void,
+) {
   if (
     Platform.OS !== "web" ||
     typeof client.addComposerItem !== "function" ||
@@ -150,6 +152,7 @@ export function installNativeDeckEntries(client: PluginClientContext) {
   const ensureHost = (id: string) => {
     if (stopped || hostId) return;
     hostId = id;
+    connectBoard(id);
     const applyAgent = (agent: PaseoAgent) => {
       if (stopped) return;
       const previous = agents.get(agent.id);
@@ -239,11 +242,11 @@ export function installNativeDeckEntries(client: PluginClientContext) {
                 message.payload.kind !== "remove"
               )
                 return;
-              const current = readBoardSnapshot(id);
-              const next = removeWorkspaceTabs(current, id, message.payload.id);
-              if (next === current) return;
+              const workspaceId = message.payload.id;
               try {
-                saveBoard(id, publishBoardSnapshot(id, next));
+                editBoard(id, (current) =>
+                  removeWorkspaceTabs(current, id, workspaceId),
+                );
               } catch (error) {
                 notifyError(error);
               }

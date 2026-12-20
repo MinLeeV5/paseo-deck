@@ -44,20 +44,26 @@ import {
 } from "../shared/model";
 import { bridgeInfoRpc } from "../shared/bridge";
 import { DeckIcon } from "./deck-icon";
+import { createNativeWorkspaceRef } from "./native-types";
 import type { ForkTabRequest } from "./fork-navigation";
 import { openSubagentTab, type SubagentTarget } from "./subagent-navigation";
 import {
-  focusControl,
+  editBoard,
   readBoardSnapshot,
   readBoardFocus,
-  readPickerNewSplit,
-  writePickerNewSplit,
+  refreshBoardSync,
   rememberBoardFocus,
   subscribeBoardSnapshot,
-  publishBoardSnapshot,
+  setLocalPaneState,
+  tabIsOnAnotherDevice,
+  useBoardSyncStatus,
+} from "./board-state";
+import type { BoardEdit } from "./board-sync";
+import {
+  focusControl,
+  readPickerNewSplit,
+  writePickerNewSplit,
   loadNativeBridge,
-  onPageExit,
-  saveBoard,
   scheduleFrame,
   focusConversation,
   installPluginPanelRouter,
@@ -116,6 +122,19 @@ const id = () =>
   `split-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+type LayoutResize = Partial<
+  Pick<Board, "ratio" | "columnWeights" | "rowWeights" | "splitTree">
+>;
+const resizeKey = (board: Board) =>
+  JSON.stringify([
+    board.groups.map(({ id }) => id),
+    board.direction,
+    board.layout,
+    board.ratio,
+    board.columnWeights,
+    board.rowWeights,
+    board.splitTree,
+  ]);
 type Picker = {
   key: string;
   groupId: string;
@@ -157,8 +176,8 @@ function HostBoard({
     () => readBoardSnapshot(host.id),
     () => readBoardSnapshot(host.id),
   );
-  const boardRef = useRef(board),
-    savedBoard = useRef(board);
+  const sync = useBoardSyncStatus(host.id);
+  const boardRef = useRef(board);
   boardRef.current = board;
   const actionOwner = useRef<string | null>(null);
   const routeActiveRef = useRef(true);
@@ -181,10 +200,9 @@ function HostBoard({
     closingAll = useRef(false),
     terminalCreation = useRef(false),
     cancelFrame = useRef<(() => void) | null>(null),
-    pendingResize = useRef<Partial<
-      Pick<Board, "ratio" | "columnWeights" | "rowWeights" | "splitTree">
-    > | null>(null),
+    pendingResize = useRef<LayoutResize | null>(null),
     resizeStart = useRef<{
+      layoutKey: string;
       axis: Axis;
       boundary: number;
       weights: number[];
@@ -192,12 +210,12 @@ function HostBoard({
       treePath?: string;
       tree?: SplitNode;
     } | null>(null);
+  const [resizePreview, setResizePreview] = useState<LayoutResize | null>(null);
+  const layoutKey = resizeKey(board);
   const setBoard = useCallback(
-    (update: Board | ((value: Board) => Board)) => {
-      const current = readBoardSnapshot(host.id);
-      const next = typeof update === "function" ? update(current) : update;
-      if (next === current) return;
-      boardRef.current = publishBoardSnapshot(host.id, next);
+    (update: BoardEdit) => {
+      boardRef.current = editBoard(host.id, update);
+      return boardRef.current;
     },
     [host.id],
   );
@@ -206,7 +224,8 @@ function HostBoard({
     cancelFrame.current = null;
     pendingResize.current = null;
     resizeStart.current = null;
-  }, [board.groups.length]);
+    setResizePreview(null);
+  }, [layoutKey]);
   const bridge = useQuery({
     queryKey: ["split-native-bridge"],
     queryFn: () => loadNativeBridge(() => bridgeInfo({})),
@@ -271,27 +290,6 @@ function HostBoard({
       ? groupFocus
       : null;
   const barHeight = layout.compact ? 36 : 32;
-  const persist = useCallback(() => {
-    const current = readBoardSnapshot(host.id);
-    if (savedBoard.current === current) return;
-    try {
-      saveBoard(host.id, current);
-      savedBoard.current = current;
-    } catch (error) {
-      toast.error(`布局保存失败：${errorMessage(error)}`);
-    }
-  }, [host.id, toast]);
-  useEffect(() => {
-    const timer = setTimeout(persist, 300);
-    return () => clearTimeout(timer);
-  }, [board, persist]);
-  useEffect(() => {
-    const remove = onPageExit(persist);
-    return () => {
-      remove();
-      persist();
-    };
-  }, [persist]);
   useEffect(() => () => cancelFrame.current?.(), []);
   useEffect(() => {
     if (!routeActive) setPicker(null);
@@ -344,9 +342,11 @@ function HostBoard({
   const splitDraggedTab = useCallback(
     (tabId: string, groupId: string, edge: SplitEdge) => {
       const current = boardRef.current;
-      const next = splitTab(current, tabId, groupId, edge, `group-${id()}`);
+      const newGroupId = `group-${id()}`;
+      const next = setBoard((value) =>
+        splitTab(value, tabId, groupId, edge, newGroupId),
+      );
       if (next === current) return;
-      setBoard(next);
       selectTab(tabId);
       setMaximized(null);
       scheduleFrame(() => focusControl(`split-tab-${tabId}`));
@@ -544,6 +544,7 @@ function HostBoard({
     if (target.kind === "file")
       return target.path.split("/").filter(Boolean).pop() ?? target.path;
     if (target.kind === "browser") return "浏览器";
+    if (target.kind === "web_link") return target.url;
     return target.kind === "files"
       ? "文件"
       : target.kind === "working_diff"
@@ -711,6 +712,7 @@ function HostBoard({
         const closed = current.panes.filter(
           (pane) =>
             pane.target.kind === "browser" &&
+            !tabIsOnAnotherDevice(pane) &&
             !browsersById[pane.target.browserId],
         );
         return closed.reduce((next, pane) => removeTab(next, pane.id), current);
@@ -920,6 +922,7 @@ function HostBoard({
           const attributes = native.getPanelInstanceAttributes({
             serverId,
             workspaceId,
+            workspace: createNativeWorkspaceRef(serverId, workspaceId),
             tabId: `${instanceId}:${pane.id}`,
           });
           if (!attributes.modified) continue;
@@ -950,7 +953,6 @@ function HostBoard({
           removeWorkspaceTabs(current, serverId, workspaceId),
         );
         committed = true;
-        persist();
         if (options?.groupId && routeActiveRef.current) {
           const { groups } = readBoardSnapshot(serverId);
           const group =
@@ -995,7 +997,6 @@ function HostBoard({
       paseo,
       cache,
       setBoard,
-      persist,
       directory.refetch,
       toast,
     ],
@@ -1062,12 +1063,10 @@ function HostBoard({
           presentation: request.location === "explorer" ? "inspector" : "tab",
           openerTabId,
         };
-        let openedId = pane.id;
-        setBoard((value) => {
+        const nextBoard = setBoard((value) => {
           const duplicate = value.panes.find(
             (item) => resourceKey(item) === resourceKey(pane),
           );
-          openedId = duplicate?.id ?? pane.id;
           let next = addPane(value, pane, { groupId: group.id });
           if (duplicate && pane.presentation === "inspector")
             next = moveTab(next, duplicate.id, group.id);
@@ -1087,6 +1086,10 @@ function HostBoard({
             };
           return next;
         });
+        const openedId =
+          nextBoard.panes.find(
+            (item) => resourceKey(item) === resourceKey(pane),
+          )?.id ?? pane.id;
         const destination = groupOf(openedId);
         if (destination) setFocusedGroup(destination.id);
         actionOwner.current = openedId;
@@ -1178,7 +1181,9 @@ function HostBoard({
         };
         const opened = openSubagentTab(boardRef.current, tabId, pane);
         if (!opened) return;
-        setBoard(opened.board);
+        setBoard(
+          (current) => openSubagentTab(current, tabId, pane)?.board ?? current,
+        );
         setFocusedGroup(opened.groupId);
         setMaximized((current) => (current ? opened.groupId : null));
         actionOwner.current = opened.tabId;
@@ -1250,6 +1255,7 @@ function HostBoard({
         const attributes = bridge.data?.getPanelInstanceAttributes({
           serverId: pane.serverId,
           workspaceId: pane.workspaceId,
+          workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
           tabId: `${instanceId}:${pane.id}`,
         });
         if (attributes?.modified && bridge.data) {
@@ -1287,13 +1293,12 @@ function HostBoard({
   const closeEmptyGroup = useCallback(
     (groupId: string) => {
       const current = boardRef.current;
-      const next = removeEmptyGroup(current, groupId);
+      const next = setBoard((value) => removeEmptyGroup(value, groupId));
       if (next === current) return;
       cancelFrame.current?.();
       cancelFrame.current = null;
       pendingResize.current = null;
       resizeStart.current = null;
-      setBoard(next);
       const index = current.groups.findIndex((group) => group.id === groupId);
       const remaining = next.groups[Math.min(index, next.groups.length - 1)];
       setFocusedGroup(remaining.id);
@@ -1375,6 +1380,10 @@ function HostBoard({
           const attributes = bridge.data?.getPanelInstanceAttributes({
             serverId: pane.serverId,
             workspaceId: pane.workspaceId,
+            workspace: createNativeWorkspaceRef(
+              pane.serverId,
+              pane.workspaceId,
+            ),
             tabId: `${instanceId}:${pane.id}`,
           });
           if (!attributes?.modified || !bridge.data) continue;
@@ -1455,6 +1464,7 @@ function HostBoard({
         const attributes = bridge.data?.getPanelInstanceAttributes({
           serverId: pane.serverId,
           workspaceId: pane.workspaceId,
+          workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
           tabId: `${instanceId}:${pane.id}`,
         });
         if (!attributes?.modified || !bridge.data) continue;
@@ -1534,17 +1544,8 @@ function HostBoard({
   );
   const setPaneState = useCallback(
     (tabId: string, state: Pane["state"]) =>
-      setBoard((current) =>
-        current.panes.find((pane) => pane.id === tabId)?.state === state
-          ? current
-          : {
-              ...current,
-              panes: current.panes.map((pane) =>
-                pane.id === tabId ? { ...pane, state } : pane,
-              ),
-            },
-      ),
-    [setBoard],
+      setLocalPaneState(host.id, tabId, state),
+    [host.id],
   );
   const createTerminalAt = useCallback(
     async (
@@ -1605,8 +1606,15 @@ function HostBoard({
     cancelFrame.current?.();
     cancelFrame.current = null;
     const next = pendingResize.current;
+    const start = resizeStart.current;
     pendingResize.current = null;
-    if (next) setBoard((current) => ({ ...current, ...next }));
+    setResizePreview(null);
+    if (next && start)
+      setBoard((current) =>
+        resizeKey(current) === start.layoutKey
+          ? { ...current, ...next }
+          : current,
+      );
   }, [setBoard]);
   const startResize = useCallback(
     (axis: Axis, boundary: number, dividerId: string) => {
@@ -1620,6 +1628,7 @@ function HostBoard({
         ).dividers.find((value) => value.id === dividerId);
         if (!divider || divider.treePath === undefined) return;
         resizeStart.current = {
+          layoutKey: resizeKey(current),
           axis,
           boundary,
           weights: [divider.ratio!, 1 - divider.ratio!],
@@ -1631,6 +1640,7 @@ function HostBoard({
       }
       const tracks = layoutTracks(boardRef.current);
       resizeStart.current = {
+        layoutKey: resizeKey(current),
         axis,
         boundary,
         weights: axis === "x" ? tracks.columnWeights : tracks.rowWeights,
@@ -1639,47 +1649,47 @@ function HostBoard({
     },
     [flushResize, viewport.width, viewport.height],
   );
-  const moveResize = useCallback(
-    (delta: number) => {
-      const start = resizeStart.current;
-      if (!start || start.dimension <= 0) return;
-      const index = start.boundary - 1;
-      const weights = [...start.weights];
-      const pair = weights[index] + weights[index + 1];
-      const minimum = Math.min(100 / start.dimension, pair / 3);
-      const next = Math.max(
-        minimum,
-        Math.min(pair - minimum, weights[index] + delta / start.dimension),
-      );
-      weights[index] = next;
-      weights[index + 1] = pair - next;
-      pendingResize.current =
-        start.tree && start.treePath !== undefined
-          ? { splitTree: resizeSplitTree(start.tree, start.treePath, next) }
-          : start.axis === "x"
-            ? {
-                columnWeights: weights,
-                ...(weights.length === 2
-                  ? { ratio: Math.max(0.2, Math.min(0.8, weights[0])) }
-                  : {}),
-              }
-            : { rowWeights: weights };
-      if (!cancelFrame.current)
-        cancelFrame.current = scheduleFrame(() => {
-          cancelFrame.current = null;
-          const update = pendingResize.current;
-          pendingResize.current = null;
-          if (update) setBoard((current) => ({ ...current, ...update }));
-        });
-    },
-    [setBoard],
-  );
+  const moveResize = useCallback((delta: number) => {
+    const start = resizeStart.current;
+    if (!start || start.dimension <= 0) return;
+    const index = start.boundary - 1;
+    const weights = [...start.weights];
+    const pair = weights[index] + weights[index + 1];
+    const minimum = Math.min(100 / start.dimension, pair / 3);
+    const next = Math.max(
+      minimum,
+      Math.min(pair - minimum, weights[index] + delta / start.dimension),
+    );
+    weights[index] = next;
+    weights[index + 1] = pair - next;
+    pendingResize.current =
+      start.tree && start.treePath !== undefined
+        ? { splitTree: resizeSplitTree(start.tree, start.treePath, next) }
+        : start.axis === "x"
+          ? {
+              columnWeights: weights,
+              ...(weights.length === 2
+                ? { ratio: Math.max(0.2, Math.min(0.8, weights[0])) }
+                : {}),
+            }
+          : { rowWeights: weights };
+    if (!cancelFrame.current)
+      cancelFrame.current = scheduleFrame(() => {
+        cancelFrame.current = null;
+        setResizePreview(pendingResize.current);
+      });
+  }, []);
   const finishResize = useCallback(() => {
     flushResize();
     resizeStart.current = null;
   }, [flushResize]);
   const calculatedLayout = useMemo(
-    () => boardGeometry(board, viewport.width, viewport.height),
+    () =>
+      boardGeometry(
+        resizePreview ? { ...board, ...resizePreview } : board,
+        viewport.width,
+        viewport.height,
+      ),
     [
       board.groups,
       board.direction,
@@ -1688,6 +1698,7 @@ function HostBoard({
       board.columnWeights,
       board.rowWeights,
       board.splitTree,
+      resizePreview,
       viewport,
     ],
   );
@@ -2402,6 +2413,20 @@ function HostBoard({
             </Text>
           </Pressable>
         </View>
+      )}
+      {sync.status === "error" && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void refreshBoardSync(host.id)}
+          style={{ paddingHorizontal: 12, paddingVertical: 6 }}
+        >
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ color: colors.statusWarning, fontSize: 12 }}
+          >
+            Deck 同步：{sync.error} · 重试
+          </Text>
+        </Pressable>
       )}
       {bridge.data ? (
         <WorkspaceIcons

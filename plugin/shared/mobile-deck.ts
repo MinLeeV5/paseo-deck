@@ -37,7 +37,7 @@ const mobileTargetSchema = z.discriminatedUnion("kind", [
     url: z.string().refine((url) => mobilePageUrl(url) === url),
   }),
 ]);
-const mobileCardSchema = z.object({
+export const mobileCardSchema = z.object({
   workspaceId: identifier,
   workspaceName: identifier,
   projectId: identifier,

@@ -88,15 +88,19 @@ export function createBoardStore(load: (hostId: string) => Board) {
     }
     return board;
   };
+  const replace = (hostId: string, board: Board) => {
+    if (read(hostId) === board) return board;
+    boards.set(hostId, board);
+    for (const listener of listeners) listener();
+    return board;
+  };
   return {
     read,
+    replace,
     publish(hostId: string, board: Board) {
       const previous = read(hostId);
       if (previous === board) return previous;
-      const next = adaptBoardLayout(previous, board);
-      boards.set(hostId, next);
-      for (const listener of listeners) listener();
-      return next;
+      return replace(hostId, adaptBoardLayout(previous, board));
     },
     subscribe(listener: () => void) {
       listeners.add(listener);

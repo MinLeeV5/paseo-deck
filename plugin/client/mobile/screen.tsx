@@ -1,19 +1,51 @@
-import { useSettings, type PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
-import { Pressable, SectionList, Text, View } from "react-native";
 import {
-  appendMobileCards,
-  isWorkspaceRelativePath,
-  mobileCardKey,
-  mobileDeckSettings,
-  type MobileCard,
-  type MobileKind,
-} from "../../shared/mobile-deck";
-import type { Target } from "../../shared/model";
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+} from "react";
+import {
+  BackHandler,
+  Platform,
+  Pressable,
+  SectionList,
+  Text,
+  View,
+} from "react-native";
+import { mobileCardKey, type MobileCard } from "../../shared/mobile-deck";
+import { paneFromMobileCard } from "../../shared/board-sync";
+import { boardGeometry } from "../../shared/layout";
+import {
+  activateTab,
+  addPane,
+  moveTab,
+  removeTab,
+  type Board,
+  type Pane,
+  type Target,
+} from "../../shared/model";
+import type { BoardEdit } from "../board-sync";
+import {
+  editBoard,
+  readBoardSnapshot,
+  refreshBoardSync,
+  subscribeBoardSnapshot,
+  useBoardSyncStatus,
+} from "../board-state";
+import { targetIcons } from "../compact-ui";
 import { DeckIcon } from "../deck-icon";
 import { useDirectory } from "../directory";
-import { cardDetails, cardForWorkspace, useMobileDeckMutation } from "./data";
+import { focusControl, scheduleFrame } from "../web";
+import {
+  cardDetails,
+  cardForPane,
+  cardForWorkspace,
+  mobileFilePath,
+} from "./data";
 import {
   MobileBrowser,
   MobileFile,
@@ -24,7 +56,6 @@ import {
 } from "./panels";
 import { MobilePicker } from "./picker";
 import {
-  KindIcon,
   MobileAction,
   MobileCategories,
   MobileIconAction,
@@ -32,29 +63,21 @@ import {
   MobileProjectIcon,
   MobileSheet,
   SourceLine,
-  kindLabels,
   mobileKinds,
   mobileStyles as s,
+  mobileTouchSize,
   type MobileTheme,
 } from "./ui";
 
 const categories = ["all", ...mobileKinds] as const;
-const emptyCards: MobileCard[] = [];
 type Category = (typeof categories)[number];
 type Drawer =
-  | { type: "add" }
-  | { type: "resource"; card: MobileCard; parent?: MobileCard; saved: boolean };
+  | { type: "add"; groupId: string }
+  | { type: "resource"; card: MobileCard; parent?: MobileCard; tabId?: string }
+  | { type: "unavailable"; pane: Pane };
 type CardDetails = ReturnType<typeof cardDetails>;
 
 export function MobileDeck(props: PluginScreenProps) {
-  if (typeof useSettings !== "function") {
-    return (
-      <MobileMessage
-        theme={props.theme}
-        text="请升级 Paseo 客户端以使用移动 Deck。"
-      />
-    );
-  }
   return <MobileHostDeck key={props.host.id} {...props} />;
 }
 
@@ -63,15 +86,13 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
   const toast = useToast();
   const [drawer, setDrawer] = useState<Drawer | null>(null);
   const [category, setCategory] = useState<Category>("all");
-  const [saving, setSaving] = useState(false);
-  const committing = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [fileDrafts, setFileDrafts] = useState<Record<string, FileDraft>>({});
   const [terminalInputs, setTerminalInputs] = useState<Record<string, string>>(
     {},
   );
   const { data: webBridge, isLoading: loadingWebBridge } = useMobileWebBridge();
-  const expandedWebSheet = webBridge?.supportsMobileSheetLayout === true;
+  const expandedWebPicker = webBridge?.supportsMobileSheetLayout === true;
   const directory = useDirectory(
     host.id,
     true,
@@ -79,69 +100,142 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
     undefined,
     true,
   );
-  const settings = useSettings(mobileDeckSettings);
-  const updateCards = useMobileDeckMutation();
-  const cards =
-    settings.status === "ready" ? settings.values.cards : emptyCards;
-  const sections = (category === "all" ? mobileKinds : [category]).flatMap(
-    (kind) => {
-      const data = cards.filter(({ target }) => target.kind === kind);
-      return data.length ? [{ kind, key: kind, data }] : [];
-    },
+  const board = useSyncExternalStore(
+    subscribeBoardSnapshot,
+    () => readBoardSnapshot(host.id),
+    () => readBoardSnapshot(host.id),
   );
+  const sync = useBoardSyncStatus(host.id);
+  const canEdit = sync.status === "ready";
+  const items = useMemo(
+    () =>
+      new Map(
+        board.panes.map((pane) => [
+          pane.id,
+          { pane, card: cardForPane(pane, directory.data) },
+        ]),
+      ),
+    [board.panes, directory.data],
+  );
+  const cards = Array.from(items.values()).flatMap(({ card }) =>
+    card ? [card] : [],
+  );
+  const splitOptions = board.groups.map((group, index) => ({
+    value: group.id,
+    label: `分屏 ${index + 1}`,
+  }));
+  const sections = board.groups.flatMap((group, index) => {
+    const data = group.tabIds
+      .map((id) => items.get(id)!)
+      .filter(
+        ({ card }) => category === "all" || card?.target.kind === category,
+      );
+    return data.length || (category === "all" && board.groups.length > 1)
+      ? [
+          {
+            key: group.id,
+            index,
+            data,
+            count: group.tabIds.length,
+            activeTabId: group.activeTabId,
+          },
+        ]
+      : [];
+  });
+  const savedTab =
+    drawer?.type === "resource" && drawer.tabId
+      ? items.get(drawer.tabId)
+      : undefined;
   const activeCard =
     drawer?.type === "resource"
-      ? cardDetails(drawer.card, directory.data)
+      ? cardDetails(savedTab?.card ?? drawer.card, directory.data)
       : null;
   const activeKey = activeCard ? mobileCardKey(activeCard) : "";
+  const resourceOpen =
+    drawer?.type === "resource" && activeCard !== null && !loadingWebBridge;
   const unavailable =
-    settings.status === "error" || settings.status === "invalid"
-      ? settings.error
-      : null;
+    sync.status === "error"
+      ? sync.error
+      : sync.status === "local"
+        ? "请升级 Paseo 主机以在移动端同步 Deck。"
+        : null;
 
-  function closeDrawer() {
-    if (!committing.current) {
-      setDrawer(null);
-      setError(null);
+  const closeDrawer = useCallback(() => {
+    setDrawer(null);
+    setError(null);
+  }, []);
+  useEffect(() => {
+    if (!resourceOpen) return;
+    if (Platform.OS === "android") {
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          closeDrawer();
+          return true;
+        },
+      );
+      return () => subscription.remove();
     }
-  }
-  async function commit(
-    update: (current: MobileCard[]) => MobileCard[],
-    success?: () => void,
+    return scheduleFrame(() => focusControl("mobile-resource-close"));
+  }, [resourceOpen, closeDrawer]);
+
+  function onResourceKeyDown(
+    event: KeyboardEvent & { nativeEvent: { isComposing?: boolean } },
   ) {
-    if (committing.current) return;
-    committing.current = true;
-    setSaving(true);
+    if (
+      event.key !== "Escape" ||
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeDrawer();
+  }
+
+  function commit(update: BoardEdit, close = true) {
     setError(null);
     try {
-      await updateCards(update);
-      await settings.reload();
-      setDrawer(null);
-      success?.();
+      editBoard(host.id, update);
+      if (close) setDrawer(null);
+      return true;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setSaving(false);
-      committing.current = false;
+      return false;
     }
   }
   function addCards(selected: MobileCard[]) {
-    if (!selected.length) return;
-    void commit(
-      (current) => appendMobileCards(current, selected),
-      () => {
-        if (
-          category !== "all" &&
-          selected.some(({ target }) => target.kind !== category)
-        )
-          setCategory("all");
-        toast.show("已添加到 Deck");
-      },
+    if (!selected.length || drawer?.type !== "add") return;
+    const targetGroup = drawer.groupId;
+    const prefix = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const panes = selected.map((card, index) =>
+      paneFromMobileCard(card, host.id, `${prefix}-${index}`),
     );
+    if (
+      !commit((current) => {
+        const groupId =
+          current.groups.find(({ id }) => id === targetGroup)?.id ??
+          current.groups[0].id;
+        return panes.reduce(
+          (next, pane) => addPane(next, pane, { groupId, background: true }),
+          current,
+        );
+      })
+    )
+      return;
+    if (
+      category !== "all" &&
+      selected.some(({ target }) => target.kind !== category)
+    )
+      setCategory("all");
+    toast.show("已添加到 Deck");
   }
-  function removeCard(key: string) {
-    void commit((current) =>
-      current.filter((card) => mobileCardKey(card) !== key),
+  function openCard(pane: Pane, card: MobileCard | null) {
+    if (canEdit) editBoard(host.id, (current) => activateTab(current, pane.id));
+    setDrawer(
+      card
+        ? { type: "resource", card, tabId: pane.id }
+        : { type: "unavailable", pane },
     );
   }
 
@@ -177,15 +271,11 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
         "Agent";
       card = cardForWorkspace(workspace, target, title);
     } else if (target.kind === "file") {
-      const root = workspace.workspaceDirectory
-        ?.replace(/\\/g, "/")
-        .replace(/\/+$/, "");
-      const path = target.path.replace(/\\/g, "/");
-      const relative =
-        root && path.startsWith(`${root}/`)
-          ? path.slice(root.length + 1)
-          : path;
-      if (isWorkspaceRelativePath(relative)) {
+      const relative = mobileFilePath(
+        target.path,
+        workspace.workspaceDirectory,
+      );
+      if (relative) {
         card = cardForWorkspace(
           workspace,
           { kind: "file", path: relative },
@@ -193,7 +283,7 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
         );
       }
     }
-    if (card) setDrawer({ type: "resource", card, parent, saved: false });
+    if (card) setDrawer({ type: "resource", card, parent });
     else if (navigation?.openWorkspace) {
       closeDrawer();
       navigation.openWorkspace({ workspaceId, serverId: host.id });
@@ -211,11 +301,8 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
     });
   }
 
-  return (
-    <View
-      testID="mobile-deck"
-      style={[s.fill, { backgroundColor: colors.surface0 }]}
-    >
+  const deckContent = (
+    <>
       <View style={[s.pageInset, s.row, { minHeight: 52, paddingVertical: 4 }]}>
         <DeckIcon size={28} color={colors.foreground} />
         <View style={s.textColumn}>
@@ -236,10 +323,15 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
           icon="Plus"
           primary
           testID="mobile-deck-add"
-          disabled={settings.status !== "ready"}
-          onPress={() => setDrawer({ type: "add" })}
+          disabled={!canEdit}
+          onPress={() =>
+            setDrawer({ type: "add", groupId: board.groups[0].id })
+          }
         />
       </View>
+      {board.groups.length > 1 && (
+        <MobileLayoutPreview board={board} theme={theme} />
+      )}
       <View style={s.pageInset}>
         <MobileCategories
           values={categories}
@@ -251,11 +343,13 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
       {unavailable && (
         <View style={s.pageInset}>
           <MobileMessage theme={theme} error text={unavailable} />
-          <MobileAction
-            theme={theme}
-            label="重试"
-            onPress={() => void settings.reload()}
-          />
+          {sync.status === "error" && (
+            <MobileAction
+              theme={theme}
+              label="重试"
+              onPress={() => void refreshBoardSync(host.id)}
+            />
+          )}
         </View>
       )}
       <SectionList
@@ -266,37 +360,70 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
           { paddingTop: 2, paddingBottom: 16 },
         ]}
         stickySectionHeadersEnabled={false}
-        keyExtractor={mobileCardKey}
+        keyExtractor={({ pane }) => pane.id}
         renderSectionHeader={({ section }) => (
           <View style={[s.row, { paddingTop: 6, marginBottom: 4 }]}>
-            <KindIcon kind={section.kind} theme={theme} />
             <Text
               accessibilityRole="header"
+              testID={`mobile-split-${section.key}`}
               style={[
                 s.caption,
                 { color: colors.foregroundMuted, flex: 1, fontWeight: "600" },
               ]}
             >
-              {kindLabels[section.kind]}
+              分屏 {section.index + 1}
             </Text>
             <Text style={[s.caption, { color: colors.foregroundMuted }]}>
-              {section.data.length}
+              {section.count ? `${section.data.length} 个 Tab` : "空分屏"}
             </Text>
           </View>
         )}
-        renderItem={({ item }) => {
-          const card = cardDetails(item, directory.data);
-          const dirty = !!fileDrafts[mobileCardKey(item)];
-          return (
+        renderItem={({ item: { pane, card }, section }) => {
+          const active = section.activeTabId === pane.id;
+          return card ? (
             <ResourceCard
-              card={card}
-              dirty={dirty}
+              card={cardDetails(card, directory.data)}
+              dirty={!!fileDrafts[mobileCardKey(card)]}
+              active={active}
               hostId={host.id}
               theme={theme}
-              onPress={() =>
-                setDrawer({ type: "resource", card: item, saved: true })
-              }
+              onPress={() => openCard(pane, card)}
             />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              onPress={() => openCard(pane, null)}
+              style={({ pressed }) => [
+                s.tile,
+                {
+                  marginBottom: 4,
+                  borderColor: active ? colors.accent : colors.border,
+                  backgroundColor: pressed ? colors.surface2 : colors.surface1,
+                },
+              ]}
+            >
+              <Icon
+                name={targetIcons[pane.target.kind]}
+                size={20}
+                color={colors.foregroundMuted}
+              />
+              <View style={s.textColumn}>
+                <Text
+                  numberOfLines={1}
+                  style={[s.title, { color: colors.foreground }]}
+                >
+                  {pane.title}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[s.caption, { color: colors.foregroundMuted }]}
+                >
+                  {pane.workspaceName}
+                </Text>
+              </View>
+              <Icon name="ChevronUp" size={15} color={colors.foregroundMuted} />
+            </Pressable>
           );
         }}
         ListEmptyComponent={
@@ -304,9 +431,9 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
             <MobileMessage
               theme={theme}
               text={
-                settings.status === "loading"
+                sync.status === "loading"
                   ? "正在读取 Deck…"
-                  : !cards.length
+                  : !board.panes.length
                     ? "点「添加」，选择已有资源放入 Deck。"
                     : "这个分类还没有卡片。"
               }
@@ -314,16 +441,41 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
           ) : null
         }
       />
+    </>
+  );
+
+  return (
+    <View
+      testID="mobile-deck"
+      style={[s.fill, { backgroundColor: colors.surface0 }]}
+    >
+      <View style={[s.fill, resourceOpen && { display: "none" }]}>
+        {deckContent}
+      </View>
       {drawer && loadingWebBridge && (
         <MobileMessage theme={theme} text="正在打开抽屉…" />
       )}
       {drawer?.type === "add" && !loadingWebBridge && (
         <MobileSheet
           title="添加到 Deck"
-          layout={expandedWebSheet ? "picker" : undefined}
+          expanded={expandedWebPicker}
           onClose={closeDrawer}
           icon={<Icon name="Plus" size={19} color={colors.accent} />}
         >
+          {splitOptions.length > 1 && (
+            <View style={s.pageInset}>
+              <SplitPicker
+                label="添加到分屏"
+                theme={theme}
+                value={
+                  splitOptions.find(({ value }) => value === drawer.groupId)
+                    ?.value ?? splitOptions[0].value
+                }
+                options={splitOptions}
+                onSelect={(groupId) => setDrawer({ type: "add", groupId })}
+              />
+            </View>
+          )}
           <MobilePicker
             theme={theme}
             hostId={host.id}
@@ -331,26 +483,90 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
             directoryError={directory.error?.message ?? null}
             initialKind={category === "all" ? "agent" : category}
             cards={cards}
-            saving={saving}
-            error={error}
+            saving={!canEdit}
+            error={error ?? unavailable}
             onAdd={addCards}
           />
         </MobileSheet>
       )}
-      {drawer?.type === "resource" && activeCard && !loadingWebBridge && (
+      {drawer?.type === "unavailable" && !loadingWebBridge && (
         <MobileSheet
-          title={activeCard.title}
-          layout={expandedWebSheet ? "resource" : undefined}
+          title={drawer.pane.title}
           onClose={closeDrawer}
+          expanded={false}
+        >
+          <MobileMessage theme={theme} text="此 Tab 在桌面版 Deck 中打开。" />
+          <View
+            style={[
+              s.pageInset,
+              s.row,
+              { flexWrap: "wrap", paddingBottom: 12 },
+            ]}
+          >
+            {navigation?.openWorkspace && (
+              <MobileAction
+                theme={theme}
+                label="打开工作区"
+                icon="ArrowUpRight"
+                onPress={() => {
+                  const { workspaceId } = drawer.pane;
+                  closeDrawer();
+                  navigation.openWorkspace({ workspaceId, serverId: host.id });
+                }}
+              />
+            )}
+            {canEdit && (
+              <MobileAction
+                theme={theme}
+                label="移除 Tab"
+                icon="Trash2"
+                onPress={() => {
+                  const { id } = drawer.pane;
+                  commit((current) => removeTab(current, id));
+                }}
+              />
+            )}
+          </View>
+        </MobileSheet>
+      )}
+      {/* Resource panels fill Deck and let their own scroll views handle swipes. */}
+      {resourceOpen && (
+        <View
+          style={s.fill}
+          role="region"
+          accessibilityLabel={activeCard.title}
+          onAccessibilityEscape={closeDrawer}
+          testID="mobile-resource-drawer"
+          {...(Platform.OS === "web" && { onKeyDown: onResourceKeyDown })}
         >
           <ResourceDrawerHeader
             key={activeKey}
             card={activeCard}
             theme={theme}
-            saving={saving}
-            onClose={expandedWebSheet ? closeDrawer : undefined}
+            onClose={closeDrawer}
             onOpenOriginal={openOriginal}
-            onRemove={drawer.saved ? () => removeCard(activeKey) : undefined}
+            onRemove={
+              canEdit && savedTab
+                ? () =>
+                    commit((current) => removeTab(current, savedTab.pane.id))
+                : undefined
+            }
+            move={
+              canEdit && savedTab && splitOptions.length > 1
+                ? {
+                    groupId: board.groups.find((group) =>
+                      group.tabIds.includes(savedTab.pane.id),
+                    )!.id,
+                    options: splitOptions,
+                    select: (groupId) =>
+                      commit(
+                        (current) =>
+                          moveTab(current, savedTab.pane.id, groupId),
+                        false,
+                      ),
+                  }
+                : undefined
+            }
             onBack={
               drawer.parent &&
               (() => {
@@ -359,9 +575,10 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
                 setDrawer({
                   type: "resource",
                   card: parent,
-                  saved: cards.some(
-                    (card) => mobileCardKey(card) === mobileCardKey(parent),
-                  ),
+                  tabId: Array.from(items.values()).find(
+                    ({ card }) =>
+                      card && mobileCardKey(card) === mobileCardKey(parent),
+                  )?.pane.id,
                 });
               })
             }
@@ -407,8 +624,120 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
               <MobileBrowser url={activeCard.target.url} theme={theme} />
             )}
           </View>
-        </MobileSheet>
+        </View>
       )}
+    </View>
+  );
+}
+
+type SplitOption = { value: string; label: string };
+
+function SplitPicker({
+  label,
+  value,
+  options,
+  onSelect,
+  theme: { colors },
+}: {
+  label: string;
+  value: string;
+  options: SplitOption[];
+  onSelect(value: string): void;
+  theme: MobileTheme;
+}) {
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={{ paddingVertical: 4 }}
+    >
+      <Text style={[s.caption, { color: colors.foregroundMuted }]}>
+        {label}
+      </Text>
+      <View style={[s.row, { flexWrap: "wrap", gap: 4 }]}>
+        {options.map((option) => (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: option.value === value }}
+            onPress={() => onSelect(option.value)}
+            style={({ pressed }) => ({
+              minHeight: mobileTouchSize,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              justifyContent: "center",
+              backgroundColor:
+                pressed || option.value === value
+                  ? colors.surface2
+                  : colors.surface1,
+            })}
+          >
+            <Text
+              style={[
+                s.caption,
+                {
+                  color:
+                    option.value === value ? colors.accent : colors.foreground,
+                },
+              ]}
+            >
+              {option.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function MobileLayoutPreview({
+  board,
+  theme: { colors },
+}: {
+  board: Board;
+  theme: MobileTheme;
+}) {
+  const [width, setWidth] = useState(0);
+  const height = 56;
+  const { rects } = boardGeometry(board, width, height);
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`桌面分屏布局，共 ${board.groups.length} 个分屏`}
+      testID="mobile-split-layout"
+      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+      style={{ height, marginHorizontal: 12, marginBottom: 6 }}
+    >
+      {width > 0 &&
+        board.groups.map((group, index) => {
+          const rect = rects.get(group.id)!;
+          return (
+            <View
+              key={group.id}
+              style={{
+                position: "absolute",
+                left: rect.left + 2,
+                top: rect.top + 2,
+                width: Math.max(0, rect.width - 4),
+                height: Math.max(0, rect.height - 4),
+                borderRadius: 5,
+                borderWidth: 1,
+                borderColor: colors.border,
+                backgroundColor: colors.surface1,
+                alignItems: "center",
+                justifyContent: "center",
+                overflow: "hidden",
+              }}
+            >
+              {rect.width >= 24 && rect.height >= 18 && (
+                <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
+                  {index + 1}
+                </Text>
+              )}
+            </View>
+          );
+        })}
     </View>
   );
 }
@@ -416,19 +745,23 @@ function MobileHostDeck({ host, theme, navigation }: PluginScreenProps) {
 function ResourceDrawerHeader({
   card,
   theme,
-  saving,
   onOpenOriginal,
   onRemove,
+  move,
   onBack,
   onClose,
 }: {
   card: CardDetails;
   theme: MobileTheme;
-  saving: boolean;
   onOpenOriginal?(): void;
   onRemove?(): void;
+  move?: {
+    groupId: string;
+    options: SplitOption[];
+    select(groupId: string): void;
+  };
   onBack?(): void;
-  onClose?(): void;
+  onClose(): void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { colors } = theme;
@@ -450,13 +783,20 @@ function ResourceDrawerHeader({
           />
         )}
         <View style={s.textColumn}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={[s.title, { color: colors.foreground }]}
+          >
+            {card.title}
+          </Text>
           <SourceLine
             {...card}
             theme={theme}
             detail={card.target.kind === "browser" ? undefined : card.detail}
           />
         </View>
-        {(onOpenOriginal || onRemove) && (
+        {(onOpenOriginal || onRemove || move) && (
           <MobileIconAction
             theme={theme}
             label="卡片操作"
@@ -466,15 +806,13 @@ function ResourceDrawerHeader({
             onPress={() => setExpanded((current) => !current)}
           />
         )}
-        {onClose && (
-          <MobileIconAction
-            theme={theme}
-            label="关闭抽屉"
-            icon="X"
-            testID="mobile-resource-close"
-            onPress={onClose}
-          />
-        )}
+        <MobileIconAction
+          theme={theme}
+          label="关闭抽屉"
+          icon="X"
+          testID="mobile-resource-close"
+          onPress={onClose}
+        />
       </View>
       {expanded && (
         <View style={[s.row, { justifyContent: "flex-end", flexWrap: "wrap" }]}>
@@ -484,7 +822,6 @@ function ResourceDrawerHeader({
               label="打开原会话"
               icon="ArrowUpRight"
               quiet
-              disabled={saving}
               testID="mobile-open-original-agent"
               onPress={onOpenOriginal}
             />
@@ -495,12 +832,20 @@ function ResourceDrawerHeader({
               label="移除卡片"
               icon="Trash2"
               quiet
-              busy={saving}
               testID="mobile-remove-card"
               onPress={onRemove}
             />
           )}
         </View>
+      )}
+      {expanded && move && (
+        <SplitPicker
+          label="移到分屏"
+          theme={theme}
+          value={move.groupId}
+          options={move.options}
+          onSelect={move.select}
+        />
       )}
     </View>
   );
@@ -509,12 +854,14 @@ function ResourceDrawerHeader({
 function ResourceCard({
   card,
   dirty,
+  active,
   hostId,
   theme,
   onPress,
 }: {
   card: CardDetails;
   dirty: boolean;
+  active: boolean;
   hostId: string;
   theme: MobileTheme;
   onPress(): void;
@@ -524,6 +871,7 @@ function ResourceCard({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       accessibilityLabel={`打开 ${card.title}，${card.projectName} / ${card.workspaceName}${status ? `，${status}` : ""}`}
       testID={`mobile-card-${card.target.kind}`}
       onPress={onPress}
@@ -533,7 +881,7 @@ function ResourceCard({
           marginBottom: 4,
           paddingVertical: 6,
           minHeight: 56,
-          borderColor: colors.border,
+          borderColor: active ? colors.accent : colors.border,
           backgroundColor: pressed ? colors.surface2 : colors.surface1,
         },
       ]}

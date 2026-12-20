@@ -12,15 +12,18 @@ import {
 } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { Pane, RelatedTabs, TabGroup, Target } from "../shared/model";
-import type {
-  NativeBridge,
-  NativeStatusBucket,
-  NativeTabPresentation,
+import {
+  createNativeWorkspaceRef,
+  type NativeBridge,
+  type NativeStatusBucket,
+  type NativeTabPresentation,
 } from "./native-types";
 import type { Directory } from "./directory";
 import { IconButton, targetIcons } from "./compact-ui";
 import { WorkspaceIcon } from "./workspace-icon";
 import { NativePane } from "./native-pane";
+import { tabIsOnAnotherDevice } from "./board-state";
+import { MobileBrowser } from "./mobile/panels";
 import type { SubagentTarget } from "./subagent-navigation";
 import { WorkspaceActions } from "./workspace-actions";
 import { TabContextMenu, TabMenuTrigger } from "./tab-context-menu";
@@ -284,11 +287,16 @@ const Tab = memo(function Tab(props: TabProps) {
     }),
     [nativeTabId, pane.target, pane.state],
   );
+  const workspace = useMemo(
+    () => createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
+    [pane.serverId, pane.workspaceId],
+  );
   const browser = pane.target.kind === "browser";
   if (
-    pane.target.kind !== "agent" &&
-    pane.target.kind !== "draft" &&
-    !(browser && bridge.hasPanel("browser"))
+    tabIsOnAnotherDevice(pane) ||
+    (pane.target.kind !== "agent" &&
+      pane.target.kind !== "draft" &&
+      !(browser && bridge.hasPanel("browser")))
   )
     return <TabButton {...props} />;
 
@@ -298,6 +306,7 @@ const Tab = memo(function Tab(props: TabProps) {
     <QueryClientProvider client={bridge.queryClient}>
       <bridge.WorkspaceTabPresentationResolver
         tab={tab}
+        workspace={workspace}
         serverId={pane.serverId}
         workspaceId={pane.workspaceId}
       >
@@ -321,6 +330,7 @@ const Tab = memo(function Tab(props: TabProps) {
               }
               statusBucket={browser ? null : presentation.statusBucket}
               providerIcon={providerIcon}
+              modified={presentation.modified}
             />
           );
         }}
@@ -338,6 +348,7 @@ const TabButton = memo(function TabButton({
   title,
   statusBucket = null,
   providerIcon: ProviderIcon,
+  modified = false,
   selected,
   bridge,
   theme,
@@ -352,6 +363,7 @@ const TabButton = memo(function TabButton({
 }: TabProps & {
   statusBucket?: NativeStatusBucket | null;
   providerIcon?: NativeTabPresentation["icon"];
+  modified?: boolean;
 }) {
   const [hovered, setHovered] = useState(false),
     [focused, setFocused] = useState(false);
@@ -368,7 +380,8 @@ const TabButton = memo(function TabButton({
   const workspaceInitial =
     Array.from(workspaceName.trim())[0]?.toLocaleUpperCase() || "?";
   const statusLabel = statusBucket ? statusLabels[statusBucket] : "";
-  const label = `${title} · ${pane.workspaceName}${statusLabel ? ` · ${statusLabel}` : ""}`;
+  const modifiedLabel = modified ? "有未保存的更改" : "";
+  const label = `${title} · ${pane.workspaceName}${statusLabel ? ` · ${statusLabel}` : ""}${modifiedLabel ? ` · ${modifiedLabel}` : ""}`;
   useLayoutEffect(() => {
     onRunningChange(pane.id, statusBucket === "running");
     return () => onRunningChange(pane.id, false);
@@ -558,6 +571,20 @@ const TabButton = memo(function TabButton({
           >
             {title}
           </Text>
+          {modified && (
+            <View
+              testID={`split-tab-modified-${pane.id}`}
+              pointerEvents="none"
+              aria-hidden
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 3,
+                flexShrink: 0,
+                backgroundColor: colors.foregroundMuted,
+              }}
+            />
+          )}
         </TabMenuTrigger>
         <Pressable
           testID={`split-close-tab-${pane.id}`}
@@ -654,6 +681,51 @@ export const PaneFrame = memo(function PaneFrame({
     [onState, pane.id],
   );
   const importAgent = useCallback(() => onImport(pane.id), [onImport, pane.id]);
+  const remote = tabIsOnAnotherDevice(pane);
+  const supported =
+    !remote &&
+    pane.target.kind !== "web_link" &&
+    (pane.target.kind !== "browser" || bridge.hasPanel("browser"));
+  const link =
+    pane.target.kind === "web_link" ? pane.target.url : pane.sharedUrl;
+  const content =
+    visited.current &&
+    (supported ? (
+      <NativePane
+        tabId={nativeTabId}
+        bridge={bridge}
+        pane={pane}
+        theme={theme}
+        compact={rect.width < 600}
+        visible={visible}
+        focused={focused}
+        onFocus={focus}
+        onClose={close}
+        onImport={importAgent}
+        onOpen={open}
+        onOpenSubagent={openSubagent}
+        onOpenSide={side}
+        onRetarget={retarget}
+        onState={state}
+      />
+    ) : link ? (
+      <MobileBrowser url={link} theme={theme} />
+    ) : (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 16,
+        }}
+      >
+        <Text style={{ color: theme.colors.foregroundMuted }}>
+          {remote
+            ? "此 Tab 的内容可在创建它的设备上打开。"
+            : "此 Paseo 客户端无法打开这个面板。"}
+        </Text>
+      </View>
+    ));
   return (
     <View
       ref={frame}
@@ -676,24 +748,12 @@ export const PaneFrame = memo(function PaneFrame({
         display: visible ? "flex" : "none",
       }}
     >
-      {visited.current && (
-        <NativePane
-          tabId={nativeTabId}
-          bridge={bridge}
-          pane={pane}
-          theme={theme}
-          compact={rect.width < 600}
-          visible={visible}
-          focused={focused}
-          onFocus={focus}
-          onClose={close}
-          onImport={importAgent}
-          onOpen={open}
-          onOpenSubagent={openSubagent}
-          onOpenSide={side}
-          onRetarget={retarget}
-          onState={state}
-        />
+      {bridge.RetainedPanel ? (
+        <bridge.RetainedPanel active={visible} style={{ flex: 1 }}>
+          {content}
+        </bridge.RetainedPanel>
+      ) : (
+        content
       )}
     </View>
   );

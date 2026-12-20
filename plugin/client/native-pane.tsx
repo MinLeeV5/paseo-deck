@@ -15,7 +15,12 @@ import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { Pane, Target } from "../shared/model";
 import { shortcutDigit, type ShortcutEvent } from "../shared/shortcuts";
-import type { NativeBridge, NativePaneInput } from "./native-types";
+import {
+  createNativeWorkspaceRef,
+  type NativeBridge,
+  type NativePaneInput,
+  type NativeWorkspaceRef,
+} from "./native-types";
 import { onNativeActionShortcut } from "./web";
 import { SplitPluginContext, SplitPluginPanel } from "./plugin-pane";
 import { SplitSubagentNavigation } from "./subagent-track";
@@ -303,6 +308,33 @@ function NativePaneContent({
   const client = bridge.useHostRuntimeClient(pane.serverId);
   const workspaceRoot =
     bridge.useWorkspaceDirectory(pane.serverId, pane.workspaceId) ?? undefined;
+  const workspace = useMemo<NativeWorkspaceRef>(
+    () => createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
+    [pane.serverId, pane.workspaceId],
+  );
+  // Paseo 0.22's sheet bridge reads the workspace and screen-model contexts
+  // while rendering SubagentsTrack. Deck owns a retained pane instead of a
+  // full WorkspaceScreen, so create the same lightweight model context here
+  // when the host exposes the factories. Older builds simply skip this layer.
+  const workspaceModel = useMemo(() => {
+    if (
+      !bridge.WorkspaceProvider ||
+      !bridge.WorkspaceScreenModelProvider ||
+      !bridge.createWorkspaceScreenModel ||
+      !bridge.createWorkspaceHostPort
+    )
+      return null;
+    const hostPort = bridge.createWorkspaceHostPort({
+      onUserAction: () => {},
+    });
+    return bridge.createWorkspaceScreenModel(workspace, hostPort);
+  }, [bridge, workspace]);
+  useEffect(
+    () => () => {
+      workspaceModel?.dispose?.();
+    },
+    [workspaceModel],
+  );
   const workspaceKey = `paseo-deck:${pane.serverId}:${pane.workspaceId}:${tabId}`;
   const routeFocused = bridge.useIsFocused();
   const active = routeFocused && visible;
@@ -380,6 +412,7 @@ function NativePaneContent({
         target: pane.target,
         state: pane.state,
       },
+      workspace,
       normalizedServerId: pane.serverId,
       normalizedWorkspaceId: pane.workspaceId,
       host: "main",
@@ -396,6 +429,7 @@ function NativePaneContent({
     [
       pane,
       tabId,
+      workspace,
       onOpen,
       onOpenSide,
       onClose,
@@ -463,8 +497,10 @@ function NativePaneContent({
     {
       client,
       serverId: pane.serverId,
+      workspace,
       workspaceId: pane.workspaceId,
       workspaceRoot,
+      toast,
       onOpenWorkspaceFile: openFile,
       onOpenBrowserUrl:
         bridge.getIsElectron?.() && bridge.openUrlInWorkspaceBrowser
@@ -485,7 +521,12 @@ function NativePaneContent({
       child,
     );
   child = createElement(bridge.DiffDocumentWorkspaceCacheProvider, {}, child);
-  child = createElement(bridge.WorkspaceFocusProvider, { workspaceKey }, child);
+  if (bridge.WorkspaceFocusProvider)
+    child = createElement(
+      bridge.WorkspaceFocusProvider,
+      { workspaceKey },
+      child,
+    );
   child = createElement(
     bridge.WorkspaceComposerEditingSessionsProvider,
     { workspaceKey, tabIds },
@@ -494,5 +535,17 @@ function NativePaneContent({
   // A closed split must release its retained editor sessions. Keep that cache
   // inside this stable pane instead of retaining it in Paseo's global map.
   child = createElement(bridge.ComposerEditingSessionsProvider, {}, child);
+  if (
+    workspaceModel &&
+    bridge.WorkspaceProvider &&
+    bridge.WorkspaceScreenModelProvider
+  ) {
+    child = createElement(
+      bridge.WorkspaceScreenModelProvider,
+      { model: workspaceModel },
+      child,
+    );
+    child = createElement(bridge.WorkspaceProvider, { workspace }, child);
+  }
   return createElement(bridge.RetainedPanelActivity, { active }, child);
 }

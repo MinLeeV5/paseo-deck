@@ -14,14 +14,17 @@ import { Text, View } from "react-native";
 import { bridgeInfoRpc } from "../shared/bridge";
 import { DeckIcon } from "./deck-icon";
 import type { Pane } from "../shared/model";
-import type { NativeBridge, NativeStatusBucket } from "./native-types";
 import {
-  describeControl,
-  usesMobileDeck,
-  loadNativeBridge,
+  createNativeWorkspaceRef,
+  type NativeBridge,
+  type NativeStatusBucket,
+} from "./native-types";
+import { describeControl, usesMobileDeck, loadNativeBridge } from "./web";
+import {
   readBoardSnapshot,
   subscribeBoardSnapshot,
-} from "./web";
+  tabIsOnAnotherDevice,
+} from "./board-state";
 
 const states = ["needs_input", "failed", "running", "attention"] as const;
 const labels = {
@@ -57,7 +60,9 @@ function WebDeckSidebarItem(props: PluginSidebarItemProps) {
   const panes = useMemo(
     () =>
       board.panes.filter(
-        (pane) => pane.target.kind === "agent" || pane.target.kind === "draft",
+        (pane) =>
+          pane.target.kind === "agent" ||
+          (pane.target.kind === "draft" && !tabIsOnAnotherDevice(pane)),
       ),
     [board.panes],
   );
@@ -199,9 +204,14 @@ const ObserveTab = memo(function ObserveTab({
     }),
     [pane.id, pane.target, pane.state],
   );
+  const workspace = useMemo(
+    () => createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
+    [pane.serverId, pane.workspaceId],
+  );
   return (
     <bridge.WorkspaceTabPresentationResolver
       tab={tab}
+      workspace={workspace}
       serverId={pane.serverId}
       workspaceId={pane.workspaceId}
     >

@@ -98,15 +98,15 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ## Mobile Deck
 
-Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. Tap **添加** to select existing resources across workspaces. Cards are grouped by resource type. They use the Paseo project icon and show **Project / Workspace** under the resource title. The mobile card list is saved on the selected host and shared by clients connected to that host.
+Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. The layout preview and card groups follow the desktop splits and Tab order. Tap **添加** to add resources to a split. The card menu moves a Tab to another split or removes it from Deck. Cards show the Paseo project icon and **Project / Workspace**.
 
-Tap an Agent card to continue the same conversation in a drawer. Deck uses Paseo's full composer and shared draft when the client exports `AgentChat`. Compatible mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The card's **⋯** menu includes **打开原会话** (Open original conversation).
+Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The card's **⋯** menu includes **打开原会话** (Open original conversation).
 
-On mobile Web, resource drawers open at nearly full height, with the source and actions at the top. Scroll to the top of a conversation to load older messages automatically.
+On mobile, resource drawers open at the full height available to Deck. Use the close button at the top right. Swipe inside the conversation to scroll, and reach the top to load older messages automatically.
 
 Terminal cards send input to the existing session and refresh its output. File cards can edit and save UTF-8 text up to 1 MB, with version checks on save.
 
-To bring along a desktop browser page, choose **添加链接到移动 Deck** in its Deck tab menu, or add its HTTP(S) URL in the mobile picker. The drawer opens the page in the device browser.
+To share a desktop browser page, choose **同步此网页链接** in its Deck Tab menu, or add its HTTP(S) URL in the mobile picker. The link opens in the device browser.
 
 ## Add from native Paseo pages
 
@@ -176,7 +176,7 @@ These actions remain available in **`···`** when narrow splits hide their too
 
 Open **`··· → 插件 → 按钮显示设置`** to choose which plugin buttons stay outside the menu. Defaults use the current workspace's first three available buttons. Selected buttons move into the menu when space is limited; unavailable workspace contributions are labeled.
 
-Desktop layouts and toolbar preferences are saved **per host on the current client**. Mobile cards are saved on the selected host. Agent messages, files, terminals, and scripts continue through Paseo's existing host and provider connections.
+Clients connected to the same Paseo host share their Deck layout. The host saves the splits, sizes, Tab order, and active Tab in each split, and pushes changes to connected clients. On upgrade, existing mobile cards and the first saved desktop layout are imported into the shared board. Toolbar preferences, draft content, and browser sessions stay on each device. Older hosts without plugin settings keep desktop layouts on the current client.
 
 ![Plugin button preferences in Paseo Deck](assets/button-settings.png)
 
@@ -203,6 +203,8 @@ On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Se
 - One selected host, up to **8 splits**, with no limit on resource Tabs. The add panel reads up to 200 Agents and 200 workspaces.
 - Desktop splits were tested with matching daemon/client builds of **0.13.0, 0.14.0, and 0.15.4**, including the 0.15.4 Electron app on macOS.
 - **0.16.0**: full bridge resolution, plugin compilation, Web native Agent panels, and menu shortcut blocking verified. See the [compatibility review](COMPATIBILITY-0.16.md) for changes, proposed additions, and test boundaries.
+- **0.20.2**: tested splits, shortcuts, agents, files, and terminals on macOS Desktop. In the phone-sized Web layout, tested `AgentChat` sending and receiving messages and sharing a draft with the original conversation.
+- **0.22.0**: adapted to the workspace context, retained panels, and modified Tab state, fixing the native panel `Invariant failed` error. Older builds fall back to the existing panel context.
 - This experimental plugin reuses **private Paseo UI components** without modifying application files. Future app builds may require a compatibility update; an unsupported build displays an error.
 - Third-party panels keep their own behavior and requirements. GitLens, conversation bookmarks, and Keep awake were exercised; this does not establish compatibility with every plugin.
 

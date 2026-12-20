@@ -549,10 +549,6 @@ export function MobileBrowser({
       >
         {url}
       </Text>
-      <MobileMessage
-        theme={theme}
-        text="此卡片打开网页链接，桌面标签页的登录状态和历史留在桌面端。"
-      />
       {error && <MobileMessage theme={theme} text={error} error />}
       <MobileAction
         theme={theme}

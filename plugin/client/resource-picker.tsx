@@ -22,9 +22,13 @@ import {
   type FlatList as NativeFlatList,
   type TextInput as NativeTextInput,
 } from "react-native";
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import type { PluginIcon, PluginScreenProps } from "@getpaseo/plugin/client";
 import { resourceKey, type Target } from "../shared/model";
-import type { NativeBridge, NativeStatusBucket } from "./native-types";
+import {
+  createNativeWorkspaceRef,
+  type NativeBridge,
+  type NativeStatusBucket,
+} from "./native-types";
 import { ProjectIcon } from "./workspace-icon";
 import { DeckIcon } from "./deck-icon";
 import type { Directory } from "./directory";
@@ -55,6 +59,7 @@ import {
 } from "./picker-row-menu";
 import { workspaceFilePath } from "./workspace-file";
 import { usePickerConfirmation } from "./picker-confirmation";
+import { providerIconFor } from "./provider-icons";
 import {
   browserTitle,
   workspaceBrowserTabs,
@@ -131,6 +136,9 @@ type Result = {
   agentId?: string;
   badge?: string;
   badgeIcon?: string;
+  provider?: string;
+  providerIcon?: PluginIcon;
+  model?: string;
   deckNumber?: number;
   running?: boolean;
   status?: NativeStatusBucket | null;
@@ -620,7 +628,9 @@ function WorkspaceResourcePicker({
                 key: agent.id,
                 kind: "option",
                 title: agent.title ?? "未命名 Agent",
-                subtitle: agent.provider,
+                provider: agent.provider,
+                providerIcon: providerIconFor(agent.provider),
+                model: agent.runtimeInfo?.model ?? agent.model ?? undefined,
                 icon: "MessagesSquare",
                 target: { kind: "agent", agentId: agent.id },
                 agentId: agent.id,
@@ -1530,9 +1540,14 @@ function ObservePickerAgent({
     }),
     [agentId],
   );
+  const workspace = useMemo(
+    () => createNativeWorkspaceRef(serverId, workspaceId),
+    [serverId, workspaceId],
+  );
   return (
     <bridge.WorkspaceTabPresentationResolver
       tab={tab}
+      workspace={workspace}
       serverId={serverId}
       workspaceId={workspaceId}
     >
@@ -1615,7 +1630,7 @@ function ResultRow({
       trigger={{
         testID: `split-picker-result-${row.key}`,
         accessibilityRole: "button",
-        accessibilityLabel: `选择 ${row.title}${row.subtitle ? " · " + row.subtitle : ""}${row.deckNumber ? " · 已在 Deck " + row.deckNumber : ""}${row.badge ? " · " + row.badge : ""}`,
+        accessibilityLabel: `选择 ${row.title}${row.provider ? " · " + row.provider : row.subtitle ? " · " + row.subtitle : ""}${row.model ? " · " + row.model : ""}${row.deckNumber ? " · 已在 Deck " + row.deckNumber : ""}${row.badge ? " · " + row.badge : ""}`,
         disabled: busy,
         accessibilityState: { disabled: busy, selected },
         "aria-pressed": selected,
@@ -1643,7 +1658,17 @@ function ResultRow({
       }}
     >
       <Icon name={row.icon} size={16} color={colors.foregroundMuted} />
-      <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+      <View
+        style={{
+          flex: 1,
+          minWidth: 0,
+          gap: row.providerIcon || row.model || row.subtitle ? 5 : 0,
+          justifyContent:
+            row.providerIcon || row.model || row.subtitle
+              ? "flex-start"
+              : "center",
+        }}
+      >
         <Text
           numberOfLines={1}
           style={{
@@ -1654,12 +1679,47 @@ function ResultRow({
         >
           {row.title}
         </Text>
-        <Text
-          numberOfLines={1}
-          style={{ fontSize: 11, color: colors.foregroundMuted }}
-        >
-          {row.subtitle}
-        </Text>
+        {row.providerIcon || row.model ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            {row.providerIcon && (
+              <View
+                testID={
+                  row.agentId
+                    ? `split-agent-provider-${row.agentId}`
+                    : undefined
+                }
+                aria-hidden
+                style={{ flexShrink: 0 }}
+              >
+                <Icon
+                  icon={row.providerIcon}
+                  size={13}
+                  color={colors.foregroundMuted}
+                />
+              </View>
+            )}
+            {row.model && (
+              <Text
+                numberOfLines={1}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  fontSize: 11,
+                  color: colors.foregroundMuted,
+                }}
+              >
+                {row.model}
+              </Text>
+            )}
+          </View>
+        ) : row.subtitle ? (
+          <Text
+            numberOfLines={1}
+            style={{ fontSize: 11, color: colors.foregroundMuted }}
+          >
+            {row.subtitle}
+          </Text>
+        ) : null}
       </View>
       <View style={{ alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
         {row.deckNumber !== undefined && (

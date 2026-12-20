@@ -1,0 +1,271 @@
+import {
+  initialDeckBoard,
+  hasDesktopLayout,
+  seedDesktopLayout,
+  shareBoard,
+  type DeckBoardSnapshot,
+  type DeckBoardState,
+  type writeDeckBoardRpc,
+} from "../shared/board-sync.ts";
+import { adaptBoardLayout } from "../shared/layout.ts";
+import {
+  reconcileBoardLayout,
+  type Board,
+  type Pane,
+} from "../shared/model.ts";
+import type { z } from "zod";
+
+export type BoardEdit = (board: Board) => Board;
+export type BoardSyncStatus =
+  | { status: "loading" | "ready" | "local" }
+  | { status: "error"; error: string };
+
+export const loadingBoard: BoardSyncStatus = { status: "loading" };
+const ready: BoardSyncStatus = { status: "ready" };
+const local: BoardSyncStatus = { status: "local" };
+
+function ownDeviceTabs(board: Board, deviceId: string): Board {
+  let changed = false;
+  const panes = board.panes.map((pane) => {
+    const owner =
+      pane.target.kind === "browser" || pane.target.kind === "draft"
+        ? (pane.deviceId ?? deviceId)
+        : undefined;
+    if (owner === pane.deviceId) return pane;
+    changed = true;
+    return { ...pane, deviceId: owner };
+  });
+  return changed ? { ...board, panes } : board;
+}
+
+function localizeBoard(
+  board: Board,
+  current: Board,
+  hostId: string,
+  deviceId: string,
+): Board {
+  const byId = new Map(current.panes.map((pane) => [pane.id, pane]));
+  const panes = board.panes.map((pane): Pane => {
+    const previous = byId.get(pane.id);
+    if (!previous || previous.workspaceId !== pane.workspaceId)
+      return { ...pane, serverId: hostId };
+    const sameTarget =
+      JSON.stringify(previous.target) === JSON.stringify(pane.target) ||
+      (pane.target.kind === "draft" &&
+        previous.target.kind === "draft" &&
+        pane.target.draftId === previous.target.draftId &&
+        pane.deviceId === deviceId &&
+        (!previous.deviceId || pane.deviceId === previous.deviceId));
+    const next = {
+      ...pane,
+      serverId: hostId,
+      target: sameTarget ? previous.target : pane.target,
+      state: sameTarget ? (previous.state ?? pane.state) : pane.state,
+    };
+    return sameTarget &&
+      next.serverId === previous.serverId &&
+      next.state === previous.state &&
+      next.title === previous.title &&
+      next.workspaceName === previous.workspaceName &&
+      next.deviceId === previous.deviceId &&
+      next.sharedUrl === previous.sharedUrl &&
+      next.presentation === previous.presentation &&
+      next.openerTabId === previous.openerTabId
+      ? previous
+      : next;
+  });
+  return { ...board, panes };
+}
+
+export function createDeckBoardSync({
+  hostId,
+  deviceId,
+  legacyBoard,
+  read,
+  write,
+  current,
+  publish,
+  status,
+  reportEditError,
+}: {
+  hostId: string;
+  deviceId: string;
+  legacyBoard: Board | null;
+  read(): Promise<DeckBoardState>;
+  write(input: {
+    revision: string;
+    values: { sequence: number; board: Board; desktopLayout: boolean };
+  }): Promise<z.output<typeof writeDeckBoardRpc.output>>;
+  current(): Board;
+  publish(board: Board, mode: "local" | "shared"): void;
+  status(state: BoardSyncStatus): void;
+  reportEditError(error: unknown): void;
+}) {
+  const queued: BoardEdit[] = [];
+  let latest: DeckBoardSnapshot | undefined;
+  let working = false;
+  let closed = false;
+  let unsupported = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const apply = (board: Board, edit: BoardEdit) =>
+    ownDeviceTabs(adaptBoardLayout(board, edit(board)), deviceId);
+  const desktop =
+    legacyBoard && (legacyBoard.panes.length || hasDesktopLayout(legacyBoard))
+      ? reconcileBoardLayout(legacyBoard)
+      : null;
+  const shouldSeedDesktop = (snapshot: DeckBoardSnapshot) =>
+    desktop !== null && !snapshot.values.desktopLayout;
+  const base = (snapshot: DeckBoardSnapshot) => {
+    const shared = snapshot.values.board;
+    const seed = shouldSeedDesktop(snapshot) ? desktop : null;
+    if (shared) return seed ? seedDesktopLayout(seed, shared) : shared;
+    return initialDeckBoard(seed, snapshot.legacyCards ?? [], hostId);
+  };
+  const needsMigration = (snapshot: DeckBoardSnapshot) =>
+    shouldSeedDesktop(snapshot) ||
+    (!snapshot.values.board && Boolean(snapshot.legacyCards?.length));
+
+  const fail = (error: unknown) => {
+    if (closed || unsupported) return;
+    status({
+      status: "error",
+      error: error instanceof Error ? error.message : String(error),
+    });
+  };
+  const schedule = (delay = 70) => {
+    if (closed || unsupported || timer !== undefined) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      void flush();
+    }, delay);
+  };
+
+  function receive(state: DeckBoardState) {
+    if (closed) return;
+    if (state.status === "unsupported") {
+      unsupported = true;
+      if (queued.length) publish(current(), "local");
+      queued.length = 0;
+      status(local);
+      return;
+    }
+    if (state.status === "invalid") {
+      fail(state.error);
+      return;
+    }
+    if (latest && state.values.sequence < latest.values.sequence) return;
+    const changed = state.revision !== latest?.revision;
+    latest = state;
+    if (working) return;
+    if (queued.length || needsMigration(state)) {
+      schedule(0);
+      return;
+    }
+    if (changed)
+      publish(
+        localizeBoard(base(state), current(), hostId, deviceId),
+        "shared",
+      );
+    status(ready);
+  }
+
+  async function flush() {
+    if (closed || unsupported || working) return;
+    working = true;
+    const count = queued.length;
+    let saved = false;
+    try {
+      // Keep pending operations while offline, then reapply them if the host
+      // revision changed before this client could save.
+      if (!latest) receive(await read());
+      for (
+        let attempt = 0;
+        !closed && !unsupported && latest && attempt < 3;
+        attempt++
+      ) {
+        const snapshot = latest;
+        const original = base(snapshot);
+        let next = localizeBoard(original, current(), hostId, deviceId);
+        const before = next;
+        const rejected: unknown[] = [];
+        for (const edit of queued.slice(0, count)) {
+          try {
+            next = apply(next, edit);
+          } catch (error) {
+            rejected.push(error);
+          }
+        }
+        if (next !== before || needsMigration(snapshot)) {
+          const board = JSON.parse(
+            JSON.stringify(shareBoard(ownDeviceTabs(next, deviceId))),
+          ) as Board;
+          const result = await write({
+            revision: snapshot.revision,
+            values: {
+              sequence: snapshot.values.sequence + 1,
+              board,
+              desktopLayout:
+                snapshot.values.desktopLayout ||
+                shouldSeedDesktop(snapshot) ||
+                hasDesktopLayout(board),
+            },
+          });
+          if (closed) return;
+          if (result.status === "conflict") {
+            receive(await read());
+            continue;
+          }
+          if (result.status === "invalid") throw new Error(result.error);
+          receive({ ...result, status: "ready" });
+        }
+        saved = true;
+        queued.splice(0, count);
+        let visible = localizeBoard(base(latest), current(), hostId, deviceId);
+        for (const edit of queued.slice()) {
+          try {
+            visible = apply(visible, edit);
+          } catch (error) {
+            queued.splice(queued.indexOf(edit), 1);
+            rejected.push(error);
+          }
+        }
+        publish(visible, "shared");
+        status(ready);
+        for (const error of rejected) reportEditError(error);
+        break;
+      }
+      if (!saved && latest) fail("其他设备正在修改 Deck，正在重试同步。");
+    } catch (error) {
+      fail(error);
+    } finally {
+      working = false;
+      if (queued.length || (latest && needsMigration(latest)))
+        schedule(saved ? 0 : 1_500);
+    }
+  }
+
+  return {
+    receive,
+    async refresh() {
+      try {
+        receive(await read());
+      } catch (error) {
+        if (!working) fail(error);
+      }
+    },
+    edit(update: BoardEdit) {
+      const previous = current();
+      const next = apply(previous, update);
+      if (next === previous) return previous;
+      if (!unsupported) queued.push(update);
+      publish(next, unsupported ? "local" : "shared");
+      schedule();
+      return next;
+    },
+    dispose() {
+      closed = true;
+      clearTimeout(timer);
+    },
+  };
+}

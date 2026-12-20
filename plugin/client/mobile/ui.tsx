@@ -18,7 +18,7 @@ import {
   type MobileKind,
 } from "../../shared/mobile-deck";
 import { targetIcons } from "../compact-ui";
-import { MobileSheetLayout } from "./sheet-layout";
+import { ExpandMobileSheet } from "./sheet-layout";
 
 export type MobileTheme = PluginScreenProps["theme"];
 export const mobileKinds = ["agent", "terminal", "file", "browser"] as const;
@@ -274,6 +274,7 @@ export function MobileProjectIcon({
   const icon = useQuery({
     queryKey: ["deck-mobile-project-icon", hostId, projectId, revision],
     queryFn: () => fetchIcon({ projectId }),
+    enabled: Boolean(projectId),
     staleTime: 5 * 60_000,
     retry: false,
   }).data;
@@ -380,17 +381,17 @@ export function MobileSheet({
   icon,
   children,
   onClose,
-  layout,
+  expanded,
 }: {
   title: string;
   icon?: ReactNode;
   children: ReactNode;
   onClose(): void;
-  layout?: "resource" | "picker";
+  expanded: boolean;
 }) {
   const { height } = useWindowDimensions();
   return (
-    <MobileSheetLayout.Provider value={layout ?? null}>
+    <ExpandMobileSheet.Provider value={expanded}>
       <Modal
         open
         title={title}
@@ -409,20 +410,9 @@ export function MobileSheet({
           }}
           scrollable={false}
         >
-          {layout === "resource" ? (
-            <View
-              style={mobileStyles.fill}
-              role="region"
-              aria-label={title}
-              testID="mobile-resource-drawer"
-            >
-              {children}
-            </View>
-          ) : (
-            children
-          )}
+          {children}
         </Modal.Content>
       </Modal>
-    </MobileSheetLayout.Provider>
+    </ExpandMobileSheet.Provider>
   );
 }

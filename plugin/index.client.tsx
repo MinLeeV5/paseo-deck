@@ -1,7 +1,9 @@
 import type {
   PluginClientContext,
   PluginScreenProps,
+  PluginSidebarItemProps,
 } from "@getpaseo/plugin/client";
+import { useEffect } from "react";
 import { SplitBoard } from "./client/board";
 import { DeckSidebarItem } from "./client/sidebar-item";
 import { DeckIcon } from "./client/deck-icon";
@@ -14,6 +16,7 @@ import {
 import { installNativeDeckEntries } from "./client/native-entry";
 import { MobileDeck } from "./client/mobile/screen";
 import { registerDeckTabShortcuts } from "./client/tab-shortcuts";
+import { installDeckBoardSync } from "./client/board-state";
 
 function DeckScreen(props: PluginScreenProps) {
   return usesMobileDeck(props.layout) ? (
@@ -24,17 +27,26 @@ function DeckScreen(props: PluginScreenProps) {
 }
 
 export default function contribute(client: PluginClientContext) {
+  const sync = installDeckBoardSync(client);
+  function DeckOnHost(props: PluginScreenProps) {
+    useEffect(() => sync.connect(props.host.id), [props.host.id]);
+    return <DeckScreen {...props} />;
+  }
+  function SidebarOnHost(props: PluginSidebarItemProps) {
+    useEffect(() => sync.connect(props.host.id), [props.host.id]);
+    return <DeckSidebarItem {...props} />;
+  }
   registerDeckTabShortcuts(client);
   client.addScreen({
     id: "main",
     // Paseo requires a non-empty title; leave the header label visually empty.
     title: "\u200B",
-    Component: DeckScreen,
+    Component: DeckOnHost,
   });
   client.addSidebarHeaderItem({
     id: "main",
     title: "Paseo Deck",
-    Component: DeckSidebarItem,
+    Component: SidebarOnHost,
   });
   client.addCommandCenterItem({
     id: "open-deck",
@@ -45,9 +57,10 @@ export default function contribute(client: PluginClientContext) {
       openScreen({ screenId: "main" });
     },
   });
-  const removeNativeEntries = installNativeDeckEntries(client);
+  const removeNativeEntries = installNativeDeckEntries(client, sync.connect);
   return () => {
     removeNativeEntries();
+    sync.dispose();
     disposeNativeSubagentNavigation();
     disposeNativeMobileSheetLayout();
     disposeNativeComposerSync();

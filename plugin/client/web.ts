@@ -1,10 +1,5 @@
 import { Platform, type ScrollView } from "react-native";
-import {
-  restoreBoard,
-  emptyBoard,
-  type Board,
-  type TabGroup,
-} from "../shared/model";
+import type { TabGroup } from "../shared/model";
 import type { NativeBridge } from "./native-types";
 import {
   syncNativeComposer,
@@ -15,11 +10,6 @@ import { scopeNativeSubagentTrack } from "./subagent-track";
 import { installMobileSheetLayout } from "./mobile/sheet-layout";
 import type { SubagentTrackProps } from "./subagent-navigation";
 import type { PluginPanelRequest } from "./workspace-types";
-import {
-  addDeckAgent,
-  createBoardStore,
-  type DeckAgentEntry,
-} from "./deck-entry";
 import {
   installForkTabNavigation,
   type ForkTabRequest,
@@ -277,45 +267,6 @@ export async function loadNativeBridge(
   });
   return bridgePromise;
 }
-export function loadBoard(serverId: string): Board {
-  if (Platform.OS !== "web") return emptyBoard;
-  try {
-    const raw = window.localStorage.getItem(`paseo-deck:board:${serverId}`);
-    return restoreBoard(raw ? JSON.parse(raw) : null) ?? emptyBoard;
-  } catch {
-    return emptyBoard;
-  }
-}
-
-// The sidebar outlives the Deck screen. Publish layout edits at commit time,
-// before the debounced disk save, so it only observes Tabs still in this Deck.
-const boardStore = createBoardStore(loadBoard);
-export const readBoardSnapshot = boardStore.read;
-export const publishBoardSnapshot = boardStore.publish;
-export const subscribeBoardSnapshot = boardStore.subscribe;
-export const readBoardFocus = boardStore.readFocus;
-export const rememberBoardFocus = boardStore.rememberFocus;
-export function joinAgentToDeck(entry: DeckAgentEntry) {
-  const result = addDeckAgent(
-    readBoardSnapshot(entry.serverId),
-    entry,
-    readBoardFocus(entry.serverId),
-  );
-  // Persist before reporting success, including when Deck has never been opened.
-  rememberBoardFocus(entry.serverId, result.groupId);
-  const board = publishBoardSnapshot(entry.serverId, result.board);
-  saveBoard(entry.serverId, board);
-  return result.paneId;
-}
-
-export function saveBoard(serverId: string, board: Board): void {
-  if (Platform.OS !== "web") return;
-  window.localStorage.setItem(
-    `paseo-deck:board:${serverId}`,
-    JSON.stringify(board),
-  );
-}
-
 const pickerDestinationKey = "paseo-deck:picker-destination";
 let unsavedPickerNewSplit: boolean | undefined;
 
@@ -487,12 +438,6 @@ export function scheduleFrame(callback: () => void): () => void {
   if (Platform.OS !== "web") return () => {};
   const id = window.requestAnimationFrame(callback);
   return () => window.cancelAnimationFrame(id);
-}
-
-export function onPageExit(callback: () => void): () => void {
-  if (Platform.OS !== "web") return () => {};
-  window.addEventListener("pagehide", callback);
-  return () => window.removeEventListener("pagehide", callback);
 }
 
 // Legacy Paseo excludes plugin routes from its workspace shortcut router.

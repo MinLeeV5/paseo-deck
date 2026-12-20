@@ -9,6 +9,7 @@ export const targetIcons = {
   draft: "SquarePen",
   terminal: "Terminal",
   browser: "Globe",
+  web_link: "Globe",
   plugin: "Puzzle",
   file: "FileCode2",
   files: "FolderTree",

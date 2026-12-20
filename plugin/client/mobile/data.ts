@@ -1,11 +1,9 @@
-import { useRpc } from "@getpaseo/plugin/client";
-import { useCallback } from "react";
 import {
   type MobileCard,
   type MobileTarget,
-  readMobileDeckRpc,
-  writeMobileDeckRpc,
+  isWorkspaceRelativePath,
 } from "../../shared/mobile-deck";
+import type { Pane } from "../../shared/model";
 import { pickerAgentActivity } from "../agent-picker";
 import type { Directory } from "../directory";
 import type { PaseoWorkspace } from "../paseo-types";
@@ -30,6 +28,69 @@ export function activeWorkspaces(directory: Directory | undefined) {
     (workspace) =>
       !workspace.internal && !workspace.background && !workspace.archivingAt,
   );
+}
+
+export function mobileFilePath(
+  path: string,
+  workspaceDirectory?: string | null,
+) {
+  const root = workspaceDirectory?.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalized = path.replace(/\\/g, "/");
+  const relative =
+    root && normalized.startsWith(`${root}/`)
+      ? normalized.slice(root.length + 1)
+      : normalized;
+  return isWorkspaceRelativePath(relative) ? relative : null;
+}
+
+export function cardForPane(
+  pane: Pane,
+  directory: Directory | undefined,
+): MobileCard | null {
+  const workspace = directory?.workspaces.find(
+    ({ id }) => id === pane.workspaceId,
+  );
+  let target: MobileTarget;
+  switch (pane.target.kind) {
+    case "agent":
+    case "terminal":
+      target = pane.target;
+      break;
+    case "file": {
+      const path = mobileFilePath(
+        pane.target.path,
+        workspace?.workspaceDirectory,
+      );
+      if (!path) return null;
+      target = { kind: "file", path };
+      break;
+    }
+    case "web_link":
+      target = { kind: "browser", url: pane.target.url };
+      break;
+    case "browser":
+      if (!pane.sharedUrl) return null;
+      target = { kind: "browser", url: pane.sharedUrl };
+      break;
+    default:
+      return null;
+  }
+  if (workspace)
+    return cardForWorkspace(
+      workspace,
+      target,
+      pane.title || pane.workspaceName,
+    );
+  const [projectName, ...workspaceName] = pane.workspaceName.split(" / ");
+  return {
+    workspaceId: pane.workspaceId,
+    workspaceName:
+      workspaceName.join(" / ") || pane.workspaceName || pane.workspaceId,
+    projectId: "",
+    projectName: workspaceName.length ? projectName : "",
+    title: pane.title || pane.workspaceName,
+    target,
+  };
 }
 
 export function cardDetails(
@@ -73,29 +134,4 @@ export function cardDetails(
     detail = target.url;
   }
   return { ...source, projectName, revision, title, detail, status };
-}
-
-// Merge each operation into the latest revision so edits on another device
-// cannot silently replace this device's changes or be overwritten by them.
-export function useMobileDeckMutation() {
-  const read = useRpc(readMobileDeckRpc);
-  const write = useRpc(writeMobileDeckRpc);
-  return useCallback(
-    async (update: (cards: MobileCard[]) => MobileCard[]) => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const current = await read({});
-        if (current.status !== "ready") throw new Error(current.error);
-        const cards = update(current.values.cards);
-        if (cards === current.values.cards) return;
-        const result = await write({
-          values: { cards },
-          revision: current.revision,
-        });
-        if (result.status === "saved") return;
-        if (result.status === "invalid") throw new Error(result.error);
-      }
-      throw new Error("移动 Deck 在其他设备上发生了变化，请重试。");
-    },
-    [read, write],
-  );
 }

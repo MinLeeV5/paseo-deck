@@ -18,6 +18,7 @@ export interface NativeTabPresentation {
   label: string;
   titleState: "ready" | "loading";
   statusBucket: NativeStatusBucket | null;
+  modified?: boolean;
   icon?: ComponentType<{ size: number; color: string }>;
 }
 
@@ -25,6 +26,22 @@ export interface NativeFileEntry {
   name: string;
   path: string;
   kind: "file" | "directory";
+}
+
+// Paseo 0.22 passes a compact workspace reference through native pane
+// contexts. Older builds ignore the extra value and continue using the
+// serverId/workspaceId fields below.
+export interface NativeWorkspaceRef {
+  serverId: string;
+  workspaceId: string;
+  key: string;
+}
+
+export function createNativeWorkspaceRef(
+  serverId: string,
+  workspaceId: string,
+): NativeWorkspaceRef {
+  return { serverId, workspaceId, key: `${serverId}:${workspaceId}` };
 }
 
 export interface NativePaneInput {
@@ -35,6 +52,7 @@ export interface NativePaneInput {
     target: Target;
     state?: Pane["state"];
   };
+  workspace: NativeWorkspaceRef;
   normalizedServerId: string;
   normalizedWorkspaceId: string;
   host: "main" | "sheet";
@@ -67,6 +85,7 @@ export interface NativeBridge
   supportsMobileSheetLayout: boolean;
   WorkspaceTabPresentationResolver: ComponentType<{
     tab: NativePaneInput["tab"];
+    workspace: NativeWorkspaceRef;
     serverId: string;
     workspaceId: string;
     children(presentation: NativeTabPresentation): ReactNode;
@@ -111,13 +130,32 @@ export interface NativeBridge
     value: unknown;
     children?: ReactNode;
   }>;
+  WorkspaceProvider?: ComponentType<{
+    workspace: NativeWorkspaceRef;
+    children?: ReactNode;
+  }>;
+  WorkspaceScreenModelProvider?: ComponentType<{
+    model: unknown;
+    children?: ReactNode;
+  }>;
+  createWorkspaceScreenModel?: (
+    workspace: NativeWorkspaceRef,
+    hostPort: unknown,
+  ) => { dispose?(): void } & Record<string, unknown>;
+  createWorkspaceHostPort?: (options: { onUserAction(): void }) => unknown;
   WorkspaceComposerEditingSessionsProvider: ComponentType<{
     workspaceKey: string;
     tabIds: readonly string[];
     children?: ReactNode;
   }>;
   ComposerEditingSessionsProvider: ComponentType<{ children?: ReactNode }>;
-  WorkspaceFocusProvider: ComponentType<{
+  RetainedPanel?: ComponentType<{
+    active: boolean;
+    children?: ReactNode;
+    style?: unknown;
+    testID?: string;
+  }>;
+  WorkspaceFocusProvider?: ComponentType<{
     workspaceKey: string;
     children?: ReactNode;
   }>;
@@ -125,9 +163,11 @@ export interface NativeBridge
   AssistantFileLinkResolverProvider: ComponentType<{
     client: unknown;
     serverId: string;
+    workspace: NativeWorkspaceRef;
     workspaceId: string;
     workspaceRoot?: string;
     onOpenBrowserUrl?(url: string): void;
+    toast?: unknown;
     onOpenWorkspaceFile(request: {
       path: string;
       lineStart?: number;
@@ -141,6 +181,7 @@ export interface NativeBridge
     serverId: string;
     workspaceId: string;
     tabId: string;
+    workspace: NativeWorkspaceRef;
   }): { modified: boolean; suspendPendingSave?: () => () => void };
   confirmDialog(options: {
     title: string;
