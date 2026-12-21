@@ -42,13 +42,74 @@ export function scopeSubagentTrack(
   };
 }
 
-export function openSubagentTab(board: Board, sourceId: string, pane: Pane) {
-  const group = board.groups.find((group) => group.tabIds.includes(sourceId));
-  if (!group) return null;
+export function openSubagentTab(
+  board: Board,
+  sourceId: string,
+  pane: Pane,
+  options?: {
+    target?: "same_split" | "adjacent_split";
+    makeGroupId?: () => string;
+  },
+) {
+  const sourceIndex = board.groups.findIndex((group) =>
+    group.tabIds.includes(sourceId),
+  );
+  if (sourceIndex < 0) return null;
+  const group = board.groups[sourceIndex];
   const existing = board.panes.find(
     (item) => resourceKey(item) === resourceKey(pane),
   );
   const tabId = existing?.id ?? pane.id;
+  if (options?.target === "adjacent_split") {
+    if (existing) {
+      const existingGroup = board.groups.find((item) =>
+        item.tabIds.includes(existing.id),
+      );
+      if (existingGroup && existingGroup.id !== group.id) {
+        return {
+          board: activateTab(board, existing.id),
+          tabId: existing.id,
+          groupId: existingGroup.id,
+        };
+      }
+      if (board.groups.length > 1) {
+        const adjacent =
+          board.groups[sourceIndex + 1] ?? board.groups[sourceIndex - 1];
+        return {
+          board: activateTab(moveTab(board, existing.id, adjacent.id), tabId),
+          tabId,
+          groupId: adjacent.id,
+        };
+      }
+      if (group.tabIds.length > 1) {
+        const newGroupId = options.makeGroupId?.() ?? `group-${pane.id}`;
+        return {
+          board: activateTab(
+            moveTab(board, existing.id, newGroupId, true),
+            tabId,
+          ),
+          tabId,
+          groupId: newGroupId,
+        };
+      }
+      return { board: activateTab(board, tabId), tabId, groupId: group.id };
+    }
+    if (board.groups.length > 1) {
+      const adjacent =
+        board.groups[sourceIndex + 1] ?? board.groups[sourceIndex - 1];
+      return {
+        board: addPane(board, pane, { groupId: adjacent.id }),
+        tabId,
+        groupId: adjacent.id,
+      };
+    }
+    const newGroupId = options.makeGroupId?.() ?? `group-${pane.id}`;
+    return {
+      board: addPane(board, pane, { groupId: group.id, newGroupId }),
+      tabId,
+      groupId: newGroupId,
+    };
+  }
   // Reuse the native content instance, even when the child is in another split.
   const next = existing
     ? activateTab(moveTab(board, tabId, group.id), tabId)

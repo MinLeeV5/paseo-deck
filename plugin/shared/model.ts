@@ -278,10 +278,31 @@ export function removeEmptyGroup(board: Board, groupId: string): Board {
     groups: board.groups.filter((group) => group.id !== groupId),
   });
 }
+export function closeBoardTabs(
+  board: Board,
+  tabIds: Iterable<string>,
+  options?: { emptySplitBehavior?: "collapse" | "keep" },
+): Board {
+  const targetIds = new Set(tabIds);
+  if (!targetIds.size) return board;
+  const populatedBefore = new Set(
+    board.groups.filter((group) => group.tabIds.length > 0).map((g) => g.id),
+  );
+  let next = board;
+  for (const tabId of targetIds) next = removeTab(next, tabId);
+  if ((options?.emptySplitBehavior ?? "collapse") === "collapse") {
+    for (const group of next.groups) {
+      if (populatedBefore.has(group.id) && group.tabIds.length === 0)
+        next = removeEmptyGroup(next, group.id);
+    }
+  }
+  return next;
+}
 export function removeWorkspaceTabs(
   board: Board,
   serverId: string,
   workspaceId: string,
+  options?: { keepEmptyGroups?: boolean },
 ): Board {
   const tabIds = new Set(
     board.panes
@@ -291,13 +312,10 @@ export function removeWorkspaceTabs(
       )
       .map((pane) => pane.id),
   );
-  let next = board;
-  for (const tabId of tabIds) next = removeTab(next, tabId);
-  for (const group of board.groups) {
-    if (group.tabIds.length && group.tabIds.every((id) => tabIds.has(id)))
-      next = removeEmptyGroup(next, group.id);
-  }
-  return next;
+  if (!tabIds.size) return board;
+  return closeBoardTabs(board, tabIds, {
+    emptySplitBehavior: options?.keepEmptyGroups ? "keep" : "collapse",
+  });
 }
 export function moveTab(
   board: Board,
@@ -305,6 +323,7 @@ export function moveTab(
   destinationId: string,
   create = false,
   index?: number,
+  options?: { keepEmptySource?: boolean },
 ): Board {
   const source = board.groups.find((group) => group.tabIds.includes(tabId));
   if (!source) return board;
@@ -331,7 +350,11 @@ export function moveTab(
   }
   if (create && board.groups.some((group) => group.id === destinationId))
     return board;
-  if (create && board.groups.length >= MAX_SPLITS && source.tabIds.length > 1)
+  if (
+    create &&
+    board.groups.length >= MAX_SPLITS &&
+    (source.tabIds.length > 1 || options?.keepEmptySource)
+  )
     throw new Error(SPLIT_LIMIT_MESSAGE);
   if (!create && !board.groups.some((group) => group.id === destinationId))
     return board;
@@ -345,9 +368,11 @@ export function moveTab(
     groups.push({ id: destinationId, tabIds: [tabId], activeTabId: tabId });
   return reconcileBoardLayout({
     ...board,
-    groups: groups.filter(
-      (group) => group.id !== source.id || group.tabIds.length > 0,
-    ),
+    groups: options?.keepEmptySource
+      ? groups
+      : groups.filter(
+          (group) => group.id !== source.id || group.tabIds.length > 0,
+        ),
   });
 }
 

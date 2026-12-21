@@ -27,6 +27,7 @@ import {
 import {
   activateTab,
   addPane,
+  closeBoardTabs,
   moveTab,
   removeEmptyGroup,
   removeTab,
@@ -42,8 +43,11 @@ import {
   type RelatedTabs,
   type Target,
 } from "../shared/model";
+import { shouldConfirmCloseAction } from "../shared/settings";
 import { bridgeInfoRpc } from "../shared/bridge";
 import { DeckIcon } from "./deck-icon";
+import { DeckSettingsModal } from "./settings-screen";
+import { useDeckSettings } from "./settings-state";
 import { createNativeWorkspaceRef } from "./native-types";
 import type { ForkTabRequest } from "./fork-navigation";
 import { openSubagentTab, type SubagentTarget } from "./subagent-navigation";
@@ -156,7 +160,9 @@ const RouteActivity = memo(function RouteActivity({
   useLayoutEffect(() => onChange(active), [active, onChange]);
   return null;
 });
-export function SplitBoard(props: PluginScreenProps) {
+export function SplitBoard(
+  props: PluginScreenProps & { onOpenSettings?: () => void },
+) {
   return <HostBoard key={props.host.id} {...props} />;
 }
 function HostBoard({
@@ -165,12 +171,16 @@ function HostBoard({
   layout,
   navigation,
   params = {},
-}: PluginScreenProps) {
+  onOpenSettings,
+}: PluginScreenProps & { onOpenSettings?: () => void }) {
   const instanceId = useId(),
     paseo = usePaseo(),
     cache = useQueryClient(),
     toast = useToast(),
     bridgeInfo = useRpc(bridgeInfoRpc);
+  const deckSettings = useDeckSettings(host.id);
+  const settingsRef = useRef(deckSettings);
+  settingsRef.current = deckSettings;
   const board = useSyncExternalStore(
     subscribeBoardSnapshot,
     () => readBoardSnapshot(host.id),
@@ -187,8 +197,10 @@ function HostBoard({
   const [maximized, setMaximized] = useState<string | null>(null);
   const [routeActive, setRouteActive] = useState(true);
   const [picker, setPicker] = useState<Picker | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const archiving = useRef(false);
+  const closingTerminals = useRef(new Set<string>());
   const workspaceCreation = useRef(false);
   const fileCreation = useRef(false);
   const [viewport, setViewport] = useState({ width: 1000, height: 700 });
@@ -329,10 +341,26 @@ function HostBoard({
     [focusTab],
   );
   const getGroups = useCallback(() => boardRef.current.groups, []);
+  const handleOpenSettings = useCallback(() => {
+    if (onOpenSettings) onOpenSettings();
+    else setSettingsOpen(true);
+  }, [onOpenSettings]);
+  const handledSettingsEntry = useRef("");
+  useEffect(() => {
+    if (!params.settings || handledSettingsEntry.current === params.settings)
+      return;
+    handledSettingsEntry.current = params.settings;
+    handleOpenSettings();
+  }, [params.settings, handleOpenSettings]);
   const dropTab = useCallback(
     (tabId: string, groupId: string, index: number) => {
       setBoard((current) =>
-        activateTab(moveTab(current, tabId, groupId, false, index), tabId),
+        activateTab(
+          moveTab(current, tabId, groupId, false, index, {
+            keepEmptySource: settingsRef.current.emptySplitBehavior === "keep",
+          }),
+          tabId,
+        ),
       );
       selectTab(tabId);
       scheduleFrame(() => focusControl(`split-tab-${tabId}`));
@@ -344,7 +372,10 @@ function HostBoard({
       const current = boardRef.current;
       const newGroupId = `group-${id()}`;
       const next = setBoard((value) =>
-        splitTab(value, tabId, groupId, edge, newGroupId),
+        splitTab(value, tabId, groupId, edge, newGroupId, {
+          autoEqualize: settingsRef.current.autoEqualizeSplits,
+          keepEmptySource: settingsRef.current.emptySplitBehavior === "keep",
+        }),
       );
       if (next === current) return;
       selectTab(tabId);
@@ -663,7 +694,8 @@ function HostBoard({
     [browserTabs, chooseTarget, host.id, toast],
   );
   useEffect(() => {
-    if (!browserTabs || !routeActive) return;
+    if (!browserTabs || !routeActive || !deckSettings.autoOpenBrowserTabs)
+      return;
     return observeBrowserTabs(
       browserTabs,
       host.id,
@@ -695,6 +727,7 @@ function HostBoard({
   }, [
     browserTabs,
     routeActive,
+    deckSettings.autoOpenBrowserTabs,
     host.id,
     visibleGroup,
     groupFocus,
@@ -855,31 +888,48 @@ function HostBoard({
 
   const archiveAgent = useCallback(
     async (agentId: string, confirm?: NativeBridge["confirmDialog"]) => {
-      const agent = directoryRef.current?.agents.find(
-        (item) => item.id === agentId,
-      );
-      if (!agent || !bridge.data || archiving.current) return;
+      if (!bridge.data || archiving.current) return;
       archiving.current = true;
       setBusy(true);
       try {
-        const confirmed = await (confirm ?? bridge.data.confirmDialog)({
-          title: "归档 Agent",
-          message: `确定归档「${agent.title ?? "未命名 Agent"}」吗？${isRunning(agent) ? "\n\n该 Agent 正在运行，归档会停止当前任务。" : ""}\n\n归档后将从资源列表移除，并关闭它在工作台中的标签页。`,
-          confirmLabel: "归档",
-          cancelLabel: "取消",
-          destructive: true,
-        });
-        if (!confirmed) return;
+        const agent =
+          directoryRef.current?.agents.find((item) => item.id === agentId) ??
+          (await paseo.agents.ref(agentId).refresh())?.agent;
+        if (!agent) {
+          toast.error("找不到此 Agent。");
+          return;
+        }
+        const running = isRunning(agent);
+        if (
+          shouldConfirmCloseAction(
+            "archive_agent",
+            running,
+            settingsRef.current,
+          )
+        ) {
+          const confirmed = await (confirm ?? bridge.data.confirmDialog)({
+            title: "归档 Agent",
+            message: `确定归档「${agent.title ?? "未命名 Agent"}」吗？${running ? "\n\n该 Agent 正在运行，归档会停止当前任务。" : ""}\n\n归档后将从资源列表移除，并关闭它在工作台中的标签页。`,
+            confirmLabel: "归档",
+            cancelLabel: "取消",
+            destructive: true,
+          });
+          if (!confirmed) return;
+        }
         await paseo.agents.ref(agentId).archive();
         setBoard((current) =>
-          current.panes
-            .filter(
-              (pane) =>
-                pane.serverId === host.id &&
-                pane.target.kind === "agent" &&
-                pane.target.agentId === agentId,
-            )
-            .reduce((next, pane) => removeTab(next, pane.id), current),
+          closeBoardTabs(
+            current,
+            current.panes
+              .filter(
+                (pane) =>
+                  pane.serverId === host.id &&
+                  pane.target.kind === "agent" &&
+                  pane.target.agentId === agentId,
+              )
+              .map((pane) => pane.id),
+            { emptySplitBehavior: settingsRef.current.emptySplitBehavior },
+          ),
         );
         void directory.refetch();
       } catch (error) {
@@ -890,6 +940,66 @@ function HostBoard({
       }
     },
     [bridge.data, paseo, host.id, setBoard, directory.refetch, toast],
+  );
+  const closeTerminalSession = useCallback(
+    async (terminalId: string, confirm?: NativeBridge["confirmDialog"]) => {
+      if (!bridge.data || closingTerminals.current.has(terminalId)) return;
+      closingTerminals.current.add(terminalId);
+      setBusy(true);
+      try {
+        const terminal = directoryRef.current?.terminals.find(
+          (item) => item.id === terminalId,
+        );
+        const title = terminal?.title || terminal?.name || "终端";
+        if (
+          shouldConfirmCloseAction("kill_terminal", true, settingsRef.current)
+        ) {
+          const confirmed = await (confirm ?? bridge.data.confirmDialog)({
+            title: "关闭终端",
+            message: `确定关闭「${title}」吗？\n\n关闭将终止后台终端进程，并移除工作台中对应的标签页。`,
+            confirmLabel: "关闭终端",
+            cancelLabel: "取消",
+            destructive: true,
+          });
+          if (!confirmed) return;
+        }
+        await paseo.terminals.ref(terminalId).kill();
+        setBoard((current) =>
+          closeBoardTabs(
+            current,
+            current.panes
+              .filter(
+                (pane) =>
+                  pane.serverId === host.id &&
+                  pane.target.kind === "terminal" &&
+                  pane.target.terminalId === terminalId,
+              )
+              .map((pane) => pane.id),
+            { emptySplitBehavior: settingsRef.current.emptySplitBehavior },
+          ),
+        );
+        cache.setQueryData<Directory>(
+          directoryKey(host.id),
+          (current) =>
+            current && {
+              ...current,
+              terminals: current.terminals.filter(
+                (item) => item.id !== terminalId,
+              ),
+            },
+        );
+        void bridge.data.queryClient.invalidateQueries({
+          queryKey: ["terminals", host.id],
+        });
+        void directory.refetch();
+      } catch (error) {
+        toast.error(`关闭终端失败：${errorMessage(error)}`);
+      } finally {
+        closingTerminals.current.delete(terminalId);
+        setBusy(false);
+      }
+    },
+    [bridge.data, paseo, host.id, setBoard, cache, directory.refetch, toast],
   );
   const archiveWorkspaceAt = useCallback(
     async (
@@ -950,7 +1060,9 @@ function HostBoard({
         if (result.error || !result.archivedAt)
           throw new Error(result.error ?? "Paseo 未确认归档");
         setBoard((current) =>
-          removeWorkspaceTabs(current, serverId, workspaceId),
+          removeWorkspaceTabs(current, serverId, workspaceId, {
+            keepEmptyGroups: settingsRef.current.emptySplitBehavior === "keep",
+          }),
         );
         committed = true;
         if (options?.groupId && routeActiveRef.current) {
@@ -1179,10 +1291,21 @@ function HostBoard({
           title: titleFor(target),
           target,
         };
-        const opened = openSubagentTab(boardRef.current, tabId, pane);
+        const subagentOptions = {
+          target: settingsRef.current.subagentOpenTarget,
+          makeGroupId: () => `group-${id()}`,
+        };
+        const opened = openSubagentTab(
+          boardRef.current,
+          tabId,
+          pane,
+          subagentOptions,
+        );
         if (!opened) return;
         setBoard(
-          (current) => openSubagentTab(current, tabId, pane)?.board ?? current,
+          (current) =>
+            openSubagentTab(current, tabId, pane, subagentOptions)?.board ??
+            current,
         );
         setFocusedGroup(opened.groupId);
         setMaximized((current) => (current ? opened.groupId : null));
@@ -1216,6 +1339,7 @@ function HostBoard({
   }, []);
   const confirmRunningTabs = useCallback(
     async (panes: Pane[]) => {
+      if (!settingsRef.current.confirmRemoveRunningAgentTab) return true;
       const running = panes.filter((pane) => {
         if (runningTabs.current.has(pane.id)) return true;
         if (pane.target.kind !== "agent") return false;
@@ -1246,9 +1370,25 @@ function HostBoard({
     [bridge.data],
   );
   const closeTab = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, options?: { removeOnly?: boolean }) => {
       const pane = boardRef.current.panes.find((item) => item.id === tabId);
       if (!pane || pendingCloses.current.has(tabId)) return;
+      if (!options?.removeOnly) {
+        if (
+          pane.target.kind === "agent" &&
+          settingsRef.current.agentTabCloseAction === "archive"
+        ) {
+          await archiveAgent(pane.target.agentId);
+          return;
+        }
+        if (
+          pane.target.kind === "terminal" &&
+          settingsRef.current.terminalTabCloseAction === "kill"
+        ) {
+          await closeTerminalSession(pane.target.terminalId);
+          return;
+        }
+      }
       pendingCloses.current.add(tabId);
       try {
         if (!(await confirmRunningTabs([pane]))) return;
@@ -1275,7 +1415,9 @@ function HostBoard({
           if (!discard) return;
         }
         setBoard((current) => {
-          const next = removeTab(current, tabId);
+          const next = closeBoardTabs(current, [tabId], {
+            emptySplitBehavior: settingsRef.current.emptySplitBehavior,
+          });
           return pane.presentation === "inspector" &&
             pane.openerTabId &&
             next.panes.some((value) => value.id === pane.openerTabId)
@@ -1288,7 +1430,15 @@ function HostBoard({
         pendingCloses.current.delete(tabId);
       }
     },
-    [bridge.data, confirmRunningTabs, instanceId, setBoard, toast],
+    [
+      archiveAgent,
+      bridge.data,
+      closeTerminalSession,
+      confirmRunningTabs,
+      instanceId,
+      setBoard,
+      toast,
+    ],
   );
   const closeEmptyGroup = useCallback(
     (groupId: string) => {
@@ -1324,26 +1474,38 @@ function HostBoard({
       if (group) closeEmptyGroup(group.id);
       return;
     }
+    const previousIndex = boardRef.current.groups.findIndex(
+      (item) => item.id === group.id,
+    );
     void closeTab(tabId).then(() => {
       if (boardRef.current.panes.some((pane) => pane.id === tabId)) return;
-      const activeTabId = boardRef.current.groups.find(
-        (item) => item.id === group.id,
-      )?.activeTabId;
+      const groups = boardRef.current.groups;
+      const remaining =
+        groups.find((item) => item.id === group.id) ??
+        groups[Math.min(previousIndex, groups.length - 1)];
+      if (!remaining) return;
+      setFocusedGroup(remaining.id);
       scheduleFrame(() =>
         focusControl(
-          activeTabId ? `split-tab-${activeTabId}` : `split-add-${group.id}`,
+          remaining.activeTabId
+            ? `split-tab-${remaining.activeTabId}`
+            : `split-add-${remaining.id}`,
         ),
       );
     });
   }, [closeTab, closeEmptyGroup, groupFocus, visibleGroup]);
   const closeTabAndFocus = useCallback(
-    async (tabId: string) => {
+    async (tabId: string, options?: { removeOnly?: boolean }) => {
       const group = groupOf(tabId);
       if (!group) return;
-      await closeTab(tabId);
-      const remaining = boardRef.current.groups.find(
+      const previousIndex = boardRef.current.groups.findIndex(
         (item) => item.id === group.id,
       );
+      await closeTab(tabId, options);
+      const groups = boardRef.current.groups;
+      const remaining =
+        groups.find((item) => item.id === group.id) ??
+        groups[Math.min(previousIndex, groups.length - 1)];
       if (!remaining) return;
       setFocusedGroup(remaining.id);
       scheduleFrame(() =>
@@ -1847,7 +2009,12 @@ function HostBoard({
             icon: "ArrowRightToLine",
             category: "移动",
             run: run(() => {
-              setBoard((current) => moveTab(current, pane.id, destination.id));
+              setBoard((current) =>
+                moveTab(current, pane.id, destination.id, false, undefined, {
+                  keepEmptySource:
+                    settingsRef.current.emptySplitBehavior === "keep",
+                }),
+              );
               setFocusedGroup(destination.id);
               setMaximized((current) => (current ? destination.id : null));
             }),
@@ -2043,6 +2210,10 @@ function HostBoard({
         </Text>
       </View>
     );
+  const removeOnlyTab = useCallback(
+    (tabId: string) => void closeTabAndFocus(tabId, { removeOnly: true }),
+    [closeTabAndFocus],
+  );
   const content = bridge.data ? (
     <>
       <RouteActivity bridge={bridge.data} onChange={setRouteActive} />
@@ -2168,9 +2339,12 @@ function HostBoard({
                 compact={layout.compact}
                 active={routeActive && !hidden}
                 maximized={maximized === group.id}
+                deckSettings={deckSettings}
                 onSelect={selectTab}
                 onRunningChange={onRunningChange}
                 onClose={closeTabAndFocus}
+                onRemoveOnly={removeOnlyTab}
+                onCloseTerminal={closeTerminalSession}
                 onArchive={archiveAgent}
                 onArchiveWorkspace={archiveWorkspace}
                 onCloseGroup={board.groups.length > 1 ? closeGroup : undefined}
@@ -2179,6 +2353,7 @@ function HostBoard({
                 onAdd={showPicker}
                 onMenu={showMenu}
                 onMaximize={maximize}
+                onOpenSettings={handleOpenSettings}
                 onAnchor={registerAnchor}
               />
               {!group.tabIds.length && (
@@ -2381,6 +2556,7 @@ function HostBoard({
         onCreateWorkspace={createWorkspace}
         onCreateFile={createFile}
         onArchive={archiveAgent}
+        onCloseTerminal={closeTerminalSession}
         onArchiveWorkspace={(id, confirm) =>
           archiveWorkspaceAt(id, { confirm })
         }
@@ -2440,6 +2616,15 @@ function HostBoard({
         </WorkspaceIcons>
       ) : (
         content
+      )}
+      {!onOpenSettings && (
+        <DeckSettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          host={host}
+          theme={theme}
+          layout={layout}
+        />
       )}
     </View>
   );

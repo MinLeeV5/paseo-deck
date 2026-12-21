@@ -76,7 +76,10 @@ export function addDeckAgent(
 
 // Screens can be retained or not mounted yet when a native page adds an Agent.
 // Keep one current layout per host so a later screen commit cannot overwrite it.
-export function createBoardStore(load: (hostId: string) => Board) {
+export function createBoardStore(
+  load: (hostId: string) => Board,
+  shouldAutoEqualize: (hostId: string) => boolean = () => true,
+) {
   const boards = new Map<string, Board>();
   const focus = new Map<string, string>();
   const listeners = new Set<() => void>();
@@ -100,7 +103,12 @@ export function createBoardStore(load: (hostId: string) => Board) {
     publish(hostId: string, board: Board) {
       const previous = read(hostId);
       if (previous === board) return previous;
-      return replace(hostId, adaptBoardLayout(previous, board));
+      return replace(
+        hostId,
+        adaptBoardLayout(previous, board, {
+          autoEqualize: shouldAutoEqualize(hostId),
+        }),
+      );
     },
     subscribe(listener: () => void) {
       listeners.add(listener);

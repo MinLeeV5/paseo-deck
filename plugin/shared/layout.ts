@@ -90,11 +90,60 @@ export function layoutTracks(board: LayoutInput) {
   return { columns, rows, columnWeights, rowWeights };
 }
 
+function resizeWeights(
+  weights: number[] | undefined,
+  previousCount: number,
+  nextCount: number,
+): number[] {
+  const base = normalized(weights, previousCount);
+  if (nextCount <= 0) return [1];
+  const resized =
+    nextCount <= base.length
+      ? base.slice(0, nextCount)
+      : [
+          ...base,
+          ...Array.from(
+            { length: nextCount - base.length },
+            () => 1 / nextCount,
+          ),
+        ];
+  const sum = resized.reduce((total, value) => total + value, 0);
+  return resized.map((value) => value / sum);
+}
+
 // Every board update follows the same rule, including native entry points and
 // bulk closes. Keep custom sizes until the number of splits actually changes.
-export function adaptBoardLayout(previous: Board, board: Board): Board {
+export function adaptBoardLayout(
+  previous: Board,
+  board: Board,
+  options?: { autoEqualize?: boolean },
+): Board {
   const next = reconcileBoardLayout(board);
   if (next.groups.length === previous.groups.length) return next;
+  if (options?.autoEqualize === false) {
+    if (next.splitTree) return next;
+    const prevTracks = layoutTracks(previous);
+    const nextTracks = layoutTracks(next);
+    const columnWeights = resizeWeights(
+      next.columnWeights ?? prevTracks.columnWeights,
+      prevTracks.columns,
+      nextTracks.columns,
+    );
+    const rowWeights = resizeWeights(
+      next.rowWeights ?? prevTracks.rowWeights,
+      prevTracks.rows,
+      nextTracks.rows,
+    );
+    return {
+      ...next,
+      columnWeights,
+      rowWeights,
+      ratio:
+        nextTracks.columns === 2
+          ? Math.max(0.2, Math.min(0.8, columnWeights[0]))
+          : next.ratio,
+    };
+  }
   const { columns, rows } = layoutTracks(next);
   return {
     ...next,
@@ -245,13 +294,16 @@ export function splitTab(
   targetGroupId: string,
   edge: SplitEdge,
   newGroupId: string,
+  options?: { autoEqualize?: boolean; keepEmptySource?: boolean },
 ): Board {
   if (
     !canSplitTab(board.groups, tabId, targetGroupId) ||
     board.groups.some((group) => group.id === newGroupId)
   )
     return board;
-  const next = moveTab(board, tabId, newGroupId, true);
+  const next = moveTab(board, tabId, newGroupId, true, undefined, {
+    keepEmptySource: options?.keepEmptySource,
+  });
   const tree = retainSplitGroups(
     layoutTree(board),
     new Set(
@@ -276,12 +328,16 @@ export function splitTab(
     0,
     next.groups.find((group) => group.id === newGroupId)!,
   );
-  return adaptBoardLayout(board, {
-    ...next,
-    groups,
-    layout: "auto",
-    splitTree: replaceSplitGroup(tree, targetGroupId, replacement),
-  });
+  return adaptBoardLayout(
+    board,
+    {
+      ...next,
+      groups,
+      layout: "auto",
+      splitTree: replaceSplitGroup(tree, targetGroupId, replacement),
+    },
+    { autoEqualize: options?.autoEqualize },
+  );
 }
 
 // Match Paseo's workspace: a central merge zone, outer 15% edge bands, then

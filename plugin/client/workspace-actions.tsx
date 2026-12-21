@@ -64,6 +64,7 @@ export const WorkspaceActions = memo(function WorkspaceActions(props: {
   onOpen(tabId: string, target: Target): void;
   onMenu(groupId: string, anchor: View | null): void;
   onMaximize(groupId: string): void;
+  onOpenSettings?(): void;
 }) {
   return (
     <QueryClientProvider client={props.bridge.queryClient}>
@@ -90,6 +91,7 @@ function Actions({
   beforeAction,
   onOpen,
   onMaximize,
+  onOpenSettings,
 }: Parameters<typeof WorkspaceActions>[0]) {
   const entries = useSyncExternalStore(
     bridge.pluginButtonStore.subscribe,
@@ -242,6 +244,7 @@ function Actions({
         pinnedIds={pinnedIds}
         scripts={scriptProps}
         editor={editorProps}
+        onOpenSettings={onOpenSettings}
       />
     </View>
   );
@@ -669,6 +672,7 @@ function MoreActions({
   pinnedIds,
   scripts,
   editor,
+  onOpenSettings,
 }: {
   entries: PluginButton[];
   bridge: NativeBridge;
@@ -682,6 +686,7 @@ function MoreActions({
   pinnedIds: string[];
   scripts: ScriptMenuProps | null;
   editor: EditorMenuProps | null;
+  onOpenSettings?(): void;
 }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -1032,6 +1037,24 @@ function MoreActions({
           actions.filter(
             (action) => action.category === "其它" || !action.category,
           ),
+        )}
+        {onOpenSettings && (
+          <bridge.MenuItem
+            testID={`split-open-settings-${groupId}`}
+            leading={
+              <Icon
+                name="Settings"
+                size={14}
+                color={theme.colors.foregroundMuted}
+              />
+            }
+            onSelect={() => {
+              setOpen(false);
+              onOpenSettings();
+            }}
+          >
+            Deck 设置
+          </bridge.MenuItem>
         )}
         <bridge.MenuSeparator />
         {actionRows(actions.filter((action) => action.category === "关闭"))}

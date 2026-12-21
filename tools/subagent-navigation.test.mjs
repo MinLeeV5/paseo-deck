@@ -141,3 +141,38 @@ test("an existing child in another split moves into the clicked split without du
 test("a closed source tab cannot open a child in an unrelated split", () => {
   assert.equal(openSubagentTab(board(), "closed-parent", pane("child")), null);
 });
+
+test("adjacent_split opens a subagent beside the parent without pulling existing adjacent tabs back", () => {
+  const single = {
+    version: 2,
+    direction: "row",
+    ratio: 0.5,
+    panes: [pane("parent")],
+    groups: [{ id: "only", tabIds: ["parent"], activeTabId: "parent" }],
+  };
+  const created = openSubagentTab(single, "parent", pane("child"), {
+    target: "adjacent_split",
+    makeGroupId: () => "side-split",
+  });
+  assert.equal(created.groupId, "side-split");
+  assert.equal(created.board.groups.length, 2);
+  assert.deepEqual(created.board.groups[0].tabIds, ["parent"]);
+  assert.deepEqual(created.board.groups[1].tabIds, ["child"]);
+  assert.equal(created.board.groups[1].activeTabId, "child");
+
+  const multi = board();
+  const opened = openSubagentTab(multi, "parent", pane("child"), {
+    target: "adjacent_split",
+  });
+  assert.equal(opened.groupId, "left-split");
+  assert.deepEqual(opened.board.groups[0].tabIds, ["left", "child"]);
+  assert.equal(opened.board.groups[0].activeTabId, "child");
+
+  const kept = openSubagentTab(opened.board, "parent", pane("child"), {
+    target: "adjacent_split",
+  });
+  assert.equal(kept.groupId, "left-split");
+  assert.deepEqual(kept.board.groups[0].tabIds, ["left", "child"]);
+  assert.deepEqual(kept.board.groups[1].tabIds, ["parent"]);
+  boardSchema.parse(kept.board);
+});

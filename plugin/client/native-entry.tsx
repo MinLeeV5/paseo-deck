@@ -30,12 +30,15 @@ import {
   readNativeDeckJoin,
 } from "./native-entry-state";
 
+import { readDeckSettings, subscribeDeckSettings } from "./settings-state";
+
 const requestId = () =>
   `native-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 export function installNativeDeckEntries(
   client: PluginClientContext,
   connectBoard: (hostId: string) => void,
+  connectSettings?: (hostId: string) => void,
 ) {
   if (
     Platform.OS !== "web" ||
@@ -67,6 +70,7 @@ export function installNativeDeckEntries(
     stopped = false;
   let notifyError = (error: unknown) =>
     console.error("[Paseo Deck native join]", error);
+  let notifyInfo = (_message: string) => {};
   const join = (
     agent: Pick<PaseoAgent, "id" | "workspaceId" | "title">,
     destination: "current" | "new",
@@ -122,7 +126,11 @@ export function installNativeDeckEntries(
             kind: "action",
             onPress() {
               const current = agents.get(agent.id);
-              if (current) join(current, "current", true);
+              if (!current || !hostId) return;
+              const shouldSwitch =
+                readDeckSettings(hostId).nativeJoinBehavior === "switch";
+              join(current, "current", shouldSwitch);
+              if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
             },
           },
         },
@@ -147,11 +155,14 @@ export function installNativeDeckEntries(
         (pane) => pane.serverId === hostId && pane.workspaceId === id,
       ),
     (error) => console.error("[Paseo Deck workspace title]", error),
+    () => !!hostId && readDeckSettings(hostId).autoTitleUnnamedWorkspaces,
   );
   cleanups.push(() => automaticTitles.dispose());
+  cleanups.push(subscribeDeckSettings(() => automaticTitles.board()));
   const ensureHost = (id: string) => {
     if (stopped || hostId) return;
     hostId = id;
+    connectSettings?.(id);
     connectBoard(id);
     const applyAgent = (agent: PaseoAgent) => {
       if (stopped) return;
@@ -264,6 +275,7 @@ export function installNativeDeckEntries(
     useEffect(() => {
       notifyError = (error) =>
         toast.error(error instanceof Error ? error.message : String(error));
+      notifyInfo = (message) => toast.show(message, { variant: "success" });
       ensureHost(host.id);
     }, [host.id, toast]);
     return null;
@@ -361,11 +373,14 @@ export function installNativeDeckEntries(
       context: "agent",
       onSelect({ agent }) {
         ensureHost(agent.hostId);
+        const shouldSwitch =
+          readDeckSettings(agent.hostId).nativeJoinBehavior === "switch";
         join(
           { id: agent.id, workspaceId: agent.workspaceId, title: agent.title },
           "current",
-          true,
+          shouldSwitch,
         );
+        if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
       },
     }),
   );

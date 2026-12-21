@@ -87,6 +87,7 @@ export function createDeckBoardSync({
   publish,
   status,
   reportEditError,
+  shouldAutoEqualize = () => true,
 }: {
   hostId: string;
   deviceId: string;
@@ -100,6 +101,7 @@ export function createDeckBoardSync({
   publish(board: Board, mode: "local" | "shared"): void;
   status(state: BoardSyncStatus): void;
   reportEditError(error: unknown): void;
+  shouldAutoEqualize?(): boolean;
 }) {
   const queued: BoardEdit[] = [];
   let latest: DeckBoardSnapshot | undefined;
@@ -109,7 +111,12 @@ export function createDeckBoardSync({
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const apply = (board: Board, edit: BoardEdit) =>
-    ownDeviceTabs(adaptBoardLayout(board, edit(board)), deviceId);
+    ownDeviceTabs(
+      adaptBoardLayout(board, edit(board), {
+        autoEqualize: shouldAutoEqualize(),
+      }),
+      deviceId,
+    );
   const desktop =
     legacyBoard && (legacyBoard.panes.length || hasDesktopLayout(legacyBoard))
       ? reconcileBoardLayout(legacyBoard)

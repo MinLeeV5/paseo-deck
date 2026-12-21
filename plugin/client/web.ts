@@ -37,8 +37,11 @@ import {
 declare const window: {
   __r?: (id: number) => Record<string, unknown>;
   localStorage: {
+    length?: number;
+    key?(index: number): string | null;
     getItem(key: string): string | null;
     setItem(key: string, value: string): void;
+    removeItem?(key: string): void;
   };
   requestAnimationFrame(callback: () => void): number;
   cancelAnimationFrame(id: number): void;
@@ -372,6 +375,44 @@ export function writeWorkspaceBaseBranch(
       // Keep the in-memory choice even when browser storage is unavailable.
     }
   }
+}
+
+export function clearWorkspaceBaseBranches(serverId?: string): number {
+  const prefix = "paseo-deck:workspace-base-branch:";
+  const matchesServer = (key: string) => {
+    if (!key.startsWith(prefix)) return false;
+    if (!serverId) return true;
+    try {
+      const parsed = JSON.parse(key.slice(prefix.length));
+      return Array.isArray(parsed) && parsed[0] === serverId;
+    } catch {
+      return false;
+    }
+  };
+  const removed = new Set<string>();
+  for (const key of workspaceBaseBranches.keys()) {
+    if (matchesServer(key)) {
+      workspaceBaseBranches.delete(key);
+      removed.add(key);
+    }
+  }
+  if (Platform.OS === "web") {
+    try {
+      const count = window.localStorage.length ?? 0;
+      const keys: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const key = window.localStorage.key?.(i);
+        if (key && matchesServer(key)) keys.push(key);
+      }
+      for (const key of keys) {
+        window.localStorage.removeItem?.(key);
+        removed.add(key);
+      }
+    } catch {
+      // Ignore storage access errors; memory cache is already cleared.
+    }
+  }
+  return removed.size;
 }
 
 // Paseo's current menu clamps a right flyout against the viewport. Scope the

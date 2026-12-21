@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { Pane, RelatedTabs, TabGroup, Target } from "../shared/model";
+import type { DeckPreferences } from "../shared/settings";
 import {
   createNativeWorkspaceRef,
   type NativeBridge,
@@ -59,6 +60,8 @@ export const TabStrip = memo(function TabStrip({
   onSelect,
   onRunningChange,
   onClose,
+  onRemoveOnly,
+  onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
   onCloseGroup,
@@ -67,7 +70,9 @@ export const TabStrip = memo(function TabStrip({
   onAdd,
   onMenu,
   onMaximize,
+  onOpenSettings,
   onAnchor,
+  deckSettings,
 }: {
   group: TabGroup;
   instanceId: string;
@@ -86,9 +91,12 @@ export const TabStrip = memo(function TabStrip({
   compact: boolean;
   active: boolean;
   maximized: boolean;
+  deckSettings: DeckPreferences;
   onSelect(id: string): void;
   onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
+  onRemoveOnly(id: string): void;
+  onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
   onCloseGroup?(groupId: string): void;
@@ -97,6 +105,7 @@ export const TabStrip = memo(function TabStrip({
   onAdd(groupId: string, anchor: View | null): void;
   onMenu(groupId: string, anchor: View | null): void;
   onMaximize(groupId: string): void;
+  onOpenSettings?(): void;
   onAnchor(groupId: string, anchor: View | null): void;
 }) {
   const tabs = useRef<ScrollView>(null),
@@ -195,9 +204,12 @@ export const TabStrip = memo(function TabStrip({
                 bridge={bridge}
                 theme={theme}
                 compact={compact}
+                deckSettings={deckSettings}
                 onSelect={onSelect}
                 onRunningChange={onRunningChange}
                 onClose={onClose}
+                onRemoveOnly={onRemoveOnly}
+                onCloseTerminal={onCloseTerminal}
                 onArchive={onArchive}
                 onArchiveWorkspace={onArchiveWorkspace}
                 onCloseRelated={onCloseRelated}
@@ -233,6 +245,7 @@ export const TabStrip = memo(function TabStrip({
         onOpen={onOpen}
         onMenu={onMenu}
         onMaximize={onMaximize}
+        onOpenSettings={onOpenSettings}
       />
       {onCloseGroup && (
         <IconButton
@@ -258,9 +271,12 @@ type TabProps = {
   bridge: NativeBridge;
   theme: PluginScreenProps["theme"];
   compact: boolean;
+  deckSettings: DeckPreferences;
   onSelect(id: string): void;
   onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
+  onRemoveOnly(id: string): void;
+  onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
   onCloseRelated(id: string, scope: RelatedTabs): void;
@@ -353,9 +369,12 @@ const TabButton = memo(function TabButton({
   bridge,
   theme,
   compact,
+  deckSettings,
   onSelect,
   onRunningChange,
   onClose,
+  onRemoveOnly,
+  onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
   onCloseRelated,
@@ -400,7 +419,10 @@ const TabButton = memo(function TabButton({
       directory={directory}
       bridge={bridge}
       theme={theme}
+      deckSettings={deckSettings}
       onClose={onClose}
+      onRemoveOnly={onRemoveOnly}
+      onCloseTerminal={onCloseTerminal}
       onArchive={onArchive}
       onArchiveWorkspace={onArchiveWorkspace}
       onCloseRelated={onCloseRelated}

@@ -214,3 +214,38 @@ test("a write failure is reported once per title and teardown stops pending writ
   await stopped.observer.settled();
   assert.deepEqual(stopped.writes, []);
 });
+
+test("workspace auto-title pauses while disabled and resumes when re-enabled", async () => {
+  let enabled = false;
+  const writes = [];
+  let state = workspace();
+  const observer = createWorkspaceAutoTitles(
+    () => ({
+      async refresh() {
+        return structuredClone(state);
+      },
+      async setTitle(title) {
+        writes.push(title);
+        state = { ...state, title, syncSeq: state.syncSeq + 1 };
+      },
+      async setMetadata(metadata) {
+        state = {
+          ...state,
+          metadata: { ...state.metadata, ...metadata },
+          syncSeq: state.syncSeq + 1,
+        };
+      },
+    }),
+    () => true,
+    (error) => assert.fail(String(error)),
+    () => enabled,
+  );
+  observer.workspace(state);
+  observer.agent(agent());
+  await observer.settled();
+  assert.deepEqual(writes, []);
+  enabled = true;
+  observer.board();
+  await observer.settled();
+  assert.deepEqual(writes, ["修复 Jenkins 制品归档"]);
+});

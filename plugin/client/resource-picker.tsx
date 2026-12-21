@@ -134,6 +134,7 @@ type Result = {
   target?: Target;
   folder?: string;
   agentId?: string;
+  terminalId?: string;
   badge?: string;
   badgeIcon?: string;
   provider?: string;
@@ -166,6 +167,10 @@ type ResourcePickerProps = {
   onCreateFile(workspaceId: string, path: string): Promise<void>;
   onArchive(
     agentId: string,
+    confirm: NativeBridge["confirmDialog"],
+  ): Promise<void>;
+  onCloseTerminal(
+    terminalId: string,
     confirm: NativeBridge["confirmDialog"],
   ): Promise<void>;
   onArchiveWorkspace(
@@ -234,6 +239,7 @@ function WorkspaceResourcePicker({
   onCreateWorkspace,
   onCreateFile,
   onArchive,
+  onCloseTerminal,
   onArchiveWorkspace,
   onClose,
   onRefresh,
@@ -664,6 +670,7 @@ function WorkspaceResourcePicker({
                 kind: "option",
                 icon: "Terminal",
                 target,
+                terminalId: terminal.id,
                 title: terminal.title || terminal.name || "终端",
                 subtitle: terminal.cwd,
                 deckNumber: deckOf(target),
@@ -729,6 +736,14 @@ function WorkspaceResourcePicker({
         separator: true,
         destructive: true,
         run: () => void onArchive(row.agentId!, confirmation.confirm),
+      });
+    if (row.terminalId)
+      actions.push({
+        label: "关闭终端",
+        icon: "CircleStop",
+        separator: true,
+        destructive: true,
+        run: () => void onCloseTerminal(row.terminalId!, confirmation.confirm),
       });
     return actions;
   }

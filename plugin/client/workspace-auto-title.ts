@@ -57,6 +57,7 @@ export function createWorkspaceAutoTitles(
   ref: (id: string) => WorkspaceHandle,
   joined: (id: string) => boolean,
   reportError: (error: unknown) => void,
+  enabled: () => boolean = () => true,
 ) {
   const workspaces = new Map<string, PaseoWorkspace>();
   const agents = new Map<string, PaseoAgent>();
@@ -81,7 +82,7 @@ export function createWorkspaceAutoTitles(
       : null;
   };
   const check = (id: string) => {
-    if (stopped) return;
+    if (stopped || !enabled()) return;
     if (pending.has(id)) {
       dirty.add(id);
       return;

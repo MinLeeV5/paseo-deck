@@ -23,6 +23,11 @@ import {
   createBoardStore,
   type DeckAgentEntry,
 } from "./deck-entry";
+import {
+  readDeckSettings,
+  readLocalBoardSyncEnabled,
+  subscribeLocalBoardSyncEnabled,
+} from "./settings-state";
 
 declare const window: {
   localStorage: {
@@ -68,13 +73,19 @@ function readLocalBoard(key: string) {
 }
 const boards = createBoardStore(
   (hostId) =>
-    readLocalBoard(cacheKey(hostId)) ??
-    readLocalBoard(legacyKey(hostId)) ??
-    emptyBoard,
+    readLocalBoardSyncEnabled()
+      ? (readLocalBoard(cacheKey(hostId)) ??
+        readLocalBoard(legacyKey(hostId)) ??
+        emptyBoard)
+      : (readLocalBoard(legacyKey(hostId)) ??
+        readLocalBoard(cacheKey(hostId)) ??
+        emptyBoard),
+  (hostId) => readDeckSettings(hostId).autoEqualizeSplits,
 );
 const states = new Map<string, BoardSyncStatus>();
 const listeners = new Set<() => void>();
 const sessions = new Map<string, ReturnType<typeof createDeckBoardSync>>();
+const sessionCleanups = new Map<string, () => void>();
 
 export const readBoardSnapshot = boards.read;
 export const subscribeBoardSnapshot = boards.subscribe;
@@ -159,82 +170,117 @@ export function joinAgentToDeck(entry: DeckAgentEntry) {
 }
 
 export function installDeckBoardSync(client: PluginClientContext) {
-  const cleanups: (() => void)[] = [];
+  const connectedHosts = new Set<string>();
+  const setStatus = (hostId: string, state: BoardSyncStatus) => {
+    const previous = states.get(hostId);
+    if (
+      state === previous ||
+      (state.status === "error" &&
+        previous?.status === "error" &&
+        state.error === previous.error)
+    )
+      return;
+    states.set(hostId, state);
+    for (const listener of listeners) listener();
+  };
+  const disconnectHost = (hostId: string) => {
+    sessionCleanups.get(hostId)?.();
+    sessionCleanups.delete(hostId);
+    sessions.delete(hostId);
+  };
+  const connectHost = (hostId: string) => {
+    if (!readLocalBoardSyncEnabled()) {
+      disconnectHost(hostId);
+      const localBoard =
+        readLocalBoard(legacyKey(hostId)) ?? boards.read(hostId);
+      publish(hostId, localBoard, "local");
+      setStatus(hostId, { status: "local" });
+      return;
+    }
+    if (sessions.has(hostId)) return;
+    if (typeof client.rpc !== "function") {
+      setStatus(hostId, { status: "local" });
+      return;
+    }
+    const legacy = readLocalBoard(legacyKey(hostId));
+    const session = createDeckBoardSync({
+      hostId,
+      deviceId: boardDeviceId(),
+      legacyBoard: legacy,
+      read: () => client.rpc(readDeckBoardRpc, {}),
+      write: (input) => client.rpc(writeDeckBoardRpc, input),
+      current: () => boards.read(hostId),
+      publish: (board, mode) => publish(hostId, board, mode),
+      status: (state) => setStatus(hostId, state),
+      shouldAutoEqualize: () => readDeckSettings(hostId).autoEqualizeSplits,
+      reportEditError: (error) =>
+        setStatus(hostId, {
+          status: "error",
+          error: error instanceof Error ? error.message : String(error),
+        }),
+    });
+    sessions.set(hostId, session);
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let stopped = false;
+    const startPolling = () => {
+      if (
+        stopped ||
+        poll !== undefined ||
+        states.get(hostId)?.status === "local"
+      )
+        return;
+      void session.refresh();
+      poll = setInterval(() => {
+        if (states.get(hostId)?.status !== "local") void session.refresh();
+      }, 1_500);
+    };
+    let handle: ReturnType<PluginClientContext["subscribe"]> | undefined;
+    if (watchDeckBoard && typeof client.subscribe === "function") {
+      try {
+        handle = client.subscribe(watchDeckBoard, {}, session.receive, {
+          onClosed: startPolling,
+        });
+      } catch {
+        // A client without plugin subscriptions can still fetch the layout.
+      }
+    }
+    if (handle) {
+      void handle.ready.catch(startPolling);
+      void session.refresh();
+    } else startPolling();
+    sessionCleanups.set(hostId, () => {
+      stopped = true;
+      clearInterval(poll);
+      handle?.();
+      session.dispose();
+    });
+  };
+  const stopSyncToggle = subscribeLocalBoardSyncEnabled(() => {
+    for (const hostId of connectedHosts) {
+      if (readLocalBoardSyncEnabled()) {
+        setStatus(hostId, loadingBoard);
+        connectHost(hostId);
+      } else {
+        disconnectHost(hostId);
+        const localBoard =
+          readLocalBoard(legacyKey(hostId)) ?? boards.read(hostId);
+        publish(hostId, localBoard, "local");
+        setStatus(hostId, { status: "local" });
+      }
+    }
+  });
   return {
     connect(hostId: string) {
-      if (sessions.has(hostId)) return;
-      const setStatus = (state: BoardSyncStatus) => {
-        const previous = states.get(hostId);
-        if (
-          state === previous ||
-          (state.status === "error" &&
-            previous?.status === "error" &&
-            state.error === previous.error)
-        )
-          return;
-        states.set(hostId, state);
-        for (const listener of listeners) listener();
-      };
-      if (typeof client.rpc !== "function") {
-        setStatus({ status: "local" });
-        return;
-      }
-      const legacy = readLocalBoard(legacyKey(hostId));
-      const session = createDeckBoardSync({
-        hostId,
-        deviceId: boardDeviceId(),
-        legacyBoard: legacy,
-        read: () => client.rpc(readDeckBoardRpc, {}),
-        write: (input) => client.rpc(writeDeckBoardRpc, input),
-        current: () => boards.read(hostId),
-        publish: (board, mode) => publish(hostId, board, mode),
-        status: setStatus,
-        reportEditError: (error) =>
-          setStatus({
-            status: "error",
-            error: error instanceof Error ? error.message : String(error),
-          }),
-      });
-      sessions.set(hostId, session);
-      let poll: ReturnType<typeof setInterval> | undefined;
-      let stopped = false;
-      const startPolling = () => {
-        if (
-          stopped ||
-          poll !== undefined ||
-          states.get(hostId)?.status === "local"
-        )
-          return;
-        void session.refresh();
-        poll = setInterval(() => {
-          if (states.get(hostId)?.status !== "local") void session.refresh();
-        }, 1_500);
-      };
-      let handle: ReturnType<PluginClientContext["subscribe"]> | undefined;
-      if (watchDeckBoard && typeof client.subscribe === "function") {
-        try {
-          handle = client.subscribe(watchDeckBoard, {}, session.receive, {
-            onClosed: startPolling,
-          });
-        } catch {
-          // A client without plugin subscriptions can still fetch the layout.
-        }
-      }
-      if (handle) {
-        void handle.ready.catch(startPolling);
-        void session.refresh();
-      } else startPolling();
-      cleanups.push(() => {
-        stopped = true;
-        clearInterval(poll);
-        handle?.();
-        session.dispose();
-        sessions.delete(hostId);
-        states.delete(hostId);
-      });
+      connectedHosts.add(hostId);
+      connectHost(hostId);
     },
     dispose() {
-      for (const cleanup of cleanups) cleanup();
+      stopSyncToggle();
+      for (const hostId of Array.from(connectedHosts)) {
+        disconnectHost(hostId);
+        states.delete(hostId);
+      }
+      connectedHosts.clear();
     },
   };
 }

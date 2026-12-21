@@ -25,8 +25,12 @@ import {
   subscribeBoardSnapshot,
   tabIsOnAnotherDevice,
 } from "./board-state";
+import { useDeckSettings } from "./settings-state";
+import {
+  visibleSidebarStatuses,
+  type SidebarStatusKey,
+} from "../shared/settings";
 
-const states = ["needs_input", "failed", "running", "attention"] as const;
 const labels = {
   needs_input: "等待输入或审批",
   failed: "运行失败",
@@ -52,6 +56,11 @@ export function DeckSidebarItem(props: PluginSidebarItemProps) {
 }
 
 function WebDeckSidebarItem(props: PluginSidebarItemProps) {
+  const { sidebarStatusBadges } = useDeckSettings(props.host.id);
+  const visibleStates = useMemo(
+    () => visibleSidebarStatuses(sidebarStatusBadges),
+    [sidebarStatusBadges],
+  );
   const board = useSyncExternalStore(
     subscribeBoardSnapshot,
     () => readBoardSnapshot(props.host.id),
@@ -72,8 +81,13 @@ function WebDeckSidebarItem(props: PluginSidebarItemProps) {
       label="Paseo Deck"
       active={props.currentScreen?.screenId === "main"}
       trailing={
-        panes.length > 0 ? (
-          <DeckCounts key={props.host.id} panes={panes} theme={props.theme} />
+        visibleStates.length > 0 && panes.length > 0 ? (
+          <DeckCounts
+            key={props.host.id}
+            panes={panes}
+            visibleStates={visibleStates}
+            theme={props.theme}
+          />
         ) : undefined
       }
       onPress={() => {
@@ -86,9 +100,11 @@ function WebDeckSidebarItem(props: PluginSidebarItemProps) {
 
 function DeckCounts({
   panes,
+  visibleStates,
   theme,
 }: {
   panes: Pane[];
+  visibleStates: readonly SidebarStatusKey[];
   theme: PluginSidebarItemProps["theme"];
 }) {
   const bridgeInfo = useRpc(bridgeInfoRpc);
@@ -113,7 +129,7 @@ function DeckCounts({
     },
     [],
   );
-  const parts = states.flatMap((status) => {
+  const parts = visibleStates.flatMap((status) => {
     const count = panes.filter((pane) => statuses[pane.id] === status).length;
     return count
       ? [{ status, count, label: `${labels[status]} ${count}` }]
@@ -249,7 +265,7 @@ function CountIndicator({
   theme,
   bridge,
 }: {
-  status: (typeof states)[number];
+  status: SidebarStatusKey;
   count: number;
   label: string;
   theme: PluginSidebarItemProps["theme"];

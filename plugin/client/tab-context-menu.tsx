@@ -5,6 +5,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Text, type PressableProps } from "react-native";
 import { mobilePageUrl } from "../shared/mobile-deck";
 import type { Pane, RelatedTabs } from "../shared/model";
+import type { DeckPreferences } from "../shared/settings";
 import {
   editBoard,
   tabIsOnAnotherDevice,
@@ -24,6 +25,7 @@ const icons = {
   "copy-x": "CopyX",
   "rotate-cw": "RotateCw",
   archive: "Archive",
+  "circle-stop": "CircleStop",
   smartphone: "Smartphone",
   x: "X",
 } as const;
@@ -37,7 +39,10 @@ export function TabContextMenu({
   directory,
   bridge,
   theme,
+  deckSettings,
   onClose,
+  onRemoveOnly,
+  onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
   onCloseRelated,
@@ -52,7 +57,10 @@ export function TabContextMenu({
   directory?: Directory;
   bridge: NativeBridge;
   theme: PluginScreenProps["theme"];
+  deckSettings: DeckPreferences;
   onClose(tabId: string): void;
+  onRemoveOnly(tabId: string): void;
+  onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
   onCloseRelated(tabId: string, scope: RelatedTabs): void;
@@ -171,6 +179,16 @@ export function TabContextMenu({
   entries.push({ kind: "separator", key: "archive-separator" });
   if (pane.target.kind === "agent") {
     const agentId = pane.target.agentId;
+    if (deckSettings.agentTabCloseAction === "archive") {
+      entries.push({
+        kind: "item",
+        key: "remove-from-deck",
+        label: "仅从 Deck 移除",
+        icon: "x",
+        testID: `${testID}-remove-from-deck`,
+        onSelect: () => onRemoveOnly(pane.id),
+      });
+    }
     entries.push({
       kind: "item",
       key: "archive-agent",
@@ -180,6 +198,28 @@ export function TabContextMenu({
       disabled: !directory?.agents.some((agent) => agent.id === agentId),
       testID: `${testID}-archive-agent`,
       onSelect: () => run(() => onArchive(agentId)),
+    });
+  } else if (pane.target.kind === "terminal") {
+    const terminalId = pane.target.terminalId;
+    if (deckSettings.terminalTabCloseAction === "kill") {
+      entries.push({
+        kind: "item",
+        key: "remove-from-deck",
+        label: "仅从 Deck 移除",
+        icon: "x",
+        testID: `${testID}-remove-from-deck`,
+        onSelect: () => onRemoveOnly(pane.id),
+      });
+    }
+    entries.push({
+      kind: "item",
+      key: "close-terminal",
+      label: "关闭终端",
+      icon: "circle-stop",
+      destructive: true,
+      disabled: !directory?.terminals.some((item) => item.id === terminalId),
+      testID: `${testID}-close-terminal`,
+      onSelect: () => run(() => onCloseTerminal(terminalId)),
     });
   }
   entries.push({
@@ -229,7 +269,11 @@ export function TabContextMenu({
                   <Icon
                     name={icons[entry.icon as keyof typeof icons] ?? "Circle"}
                     size={16}
-                    color={theme.colors.foregroundMuted}
+                    color={
+                      entry.destructive
+                        ? theme.colors.statusDanger
+                        : theme.colors.foregroundMuted
+                    }
                   />
                 }
                 trailing={
