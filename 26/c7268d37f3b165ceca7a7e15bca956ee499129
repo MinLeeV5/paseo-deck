@@ -1,0 +1,33 @@
+plugin/package.json
+  1e713ac4fdff6995 4
+package.json
+  1e713ac4fdff6995 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "26c7268d37f3b165ceca7a7e15bca956ee499129",
+  "prompts": {
+    "1e713ac4fdff6995": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2d06b230-02a3-4d8e-812c-95c62ccb2452",
+        "model": "gemini-flash-worker-agy"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 2,
+      "total_deletions": 2,
+      "accepted_lines": 2,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/89863fef98704c0fdebb602591b2bdeeb3aaf646fd0964892e073286ae7b0339",
+      "token_usage": {
+        "input_tokens": 2348024,
+        "output_tokens": 235028,
+        "cache_read_tokens": 43768558,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
