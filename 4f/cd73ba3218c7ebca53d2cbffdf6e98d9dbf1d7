@@ -1,0 +1,51 @@
+plugin/client/agent-picker.ts
+  028bcaa8f3ac93a6 1,101-165
+README.md
+  028bcaa8f3ac93a6 93
+plugin/OVERVIEW.md
+  028bcaa8f3ac93a6 21
+plugin/client/resource-picker.tsx
+  028bcaa8f3ac93a6 53,173-176,250,551-562,564-572,1466-1473,1475-1476,1478-1480,1482,1485-1532,2095-2179,2181-2190
+README.zh-CN.md
+  028bcaa8f3ac93a6 93
+plugin/shared/layout.ts
+  028bcaa8f3ac93a6 567-622
+plugin/client/board.tsx
+  028bcaa8f3ac93a6 83,674-724,2623
+plugin/OVERVIEW.zh-CN.md
+  028bcaa8f3ac93a6 21
+plugin/client/mobile/picker.tsx
+  028bcaa8f3ac93a6 13,153-172,555-575
+tools/agent-picker.test.mjs
+  028bcaa8f3ac93a6 4,238-330
+tools/deck-entry.test.mjs
+  028bcaa8f3ac93a6 13,16,426-560
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "4fcd73ba3218c7ebca53d2cbffdf6e98d9dbf1d7",
+  "prompts": {
+    "028bcaa8f3ac93a6": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "61d96aea-15bb-4383-b5bf-6e56d77b1989",
+        "model": "gemini-flash-worker-agy"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 847,
+      "total_deletions": 152,
+      "accepted_lines": 656,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/043cf57bf672e438988889eb23fb185f4bb5e3d62ecdb915d2c2d1dbf92c8e5a",
+      "token_usage": {
+        "input_tokens": 587626,
+        "output_tokens": 55385,
+        "cache_read_tokens": 4879408,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
