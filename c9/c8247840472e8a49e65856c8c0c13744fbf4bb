@@ -1,0 +1,93 @@
+plugin/client/web.ts
+  2a29d312775b2615 2,313,315-317,319-321,323,327-328,331-332
+  1e713ac4fdff6995 8,35-38,43,170-201
+plugin/server/bridge.ts
+  1e713ac4fdff6995 3-7,25-42
+plugin/client/board.tsx
+  2a29d312775b2615 42,69-70,82,148,472,483,527,609,621-636,639,651,666,677-680,783,794-797,835-837,855-858,885,1247,1726,1729-1732,1746,1774-1777,2176-2178,2568
+plugin/shared/bridge.ts
+  1e713ac4fdff6995 153-159
+plugin/client/plugin-list-icon.ts
+  1e713ac4fdff6995 1-428
+plugin/client/resource-picker.tsx
+  2a29d312775b2615 27-30,165-171,242,711,714,729-733,737,742,1449-1455,1457,1459,1461
+plugin/client/settings-screen.tsx
+  2a29d312775b2615 467-479
+plugin/client/native-entry-state.ts
+  2a29d312775b2615 1,8,18-20
+plugin/client/native-entry.tsx
+  2a29d312775b2615 16-20,80,134-141,307,316,385-400
+tools/bridge.test.mjs
+  1e713ac4fdff6995 9,127-133
+tools/plugin-list-icon.test.mjs
+  1e713ac4fdff6995 1-373
+plugin/OVERVIEW.zh-CN.md
+  1e713ac4fdff6995 17,21,63
+plugin/index.client.tsx
+  1e713ac4fdff6995 15,18,68-73,124
+tools/deck-entry.test.mjs
+  2a29d312775b2615 8-18,160-422
+plugin/shared/settings.ts
+  2a29d312775b2615 7,22
+plugin/OVERVIEW.md
+  1e713ac4fdff6995 17,21,63
+plugin/client/deck-entry.ts
+  2a29d312775b2615 4,7,15,63-65,67,71,73-75
+plugin/shared/model.ts
+  2a29d312775b2615 10,12-13
+plugin/shared/layout.ts
+  2a29d312775b2615 2,4-5,8,10-11,13,389-566
+tools/settings.test.mjs
+  2a29d312775b2615 122,131-140
+tools/native-entry.test.mjs
+  2a29d312775b2615 73-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.7",
+  "base_commit_sha": "c9c8247840472e8a49e65856c8c0c13744fbf4bb",
+  "prompts": {
+    "1e713ac4fdff6995": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "2d06b230-02a3-4d8e-812c-95c62ccb2452",
+        "model": "gemini-flash-worker-agy"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 1030,
+      "total_deletions": 41,
+      "accepted_lines": 895,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/d163a637350f03d35fffebda1d12c2ff9eb1535b91527560b5ab79738e1f03b8",
+      "token_usage": {
+        "input_tokens": 2348024,
+        "output_tokens": 234044,
+        "cache_read_tokens": 43103171,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "2a29d312775b2615": {
+      "agent_id": {
+        "tool": "antigravity",
+        "id": "ba0e9e4e-2d26-4176-b100-2dd9428a3d58",
+        "model": "gemini-flash-worker-agy"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 681,
+      "total_deletions": 117,
+      "accepted_lines": 661,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/cdc4278c206c5e219aeb20f26465cb31d8cbf24c895c31db5d54659d6b355fea",
+      "token_usage": {
+        "input_tokens": 326884,
+        "output_tokens": 91370,
+        "cache_read_tokens": 10482052,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
