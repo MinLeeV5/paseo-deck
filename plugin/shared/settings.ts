@@ -4,6 +4,7 @@ import {
   type SettingsDefinition,
 } from "@getpaseo/plugin";
 import { z } from "zod";
+import { deckDestinationSchema } from "./model.ts";
 
 export const deckPreferencesSchema = z.object({
   agentTabCloseAction: z.enum(["remove", "archive"]).default("remove"),
@@ -18,6 +19,7 @@ export const deckPreferencesSchema = z.object({
     .enum(["same_split", "adjacent_split"])
     .default("same_split"),
   nativeJoinBehavior: z.enum(["switch", "stay"]).default("switch"),
+  nativeJoinDestination: deckDestinationSchema.default("auto"),
   autoOpenBrowserTabs: z.boolean().default(true),
   autoTitleUnnamedWorkspaces: z.boolean().default(true),
   sidebarStatusBadges: z.enum(["all", "alerts", "hidden"]).default("all"),

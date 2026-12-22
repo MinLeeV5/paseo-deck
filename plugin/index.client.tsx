@@ -12,8 +12,10 @@ import {
   disposeNativeComposerSync,
   disposeNativeMobileSheetLayout,
   disposeNativeSubagentNavigation,
+  installNativePluginListIcon,
   usesMobileDeck,
 } from "./client/web";
+import { bridgeInfoRpc } from "./shared/bridge";
 import { installNativeDeckEntries } from "./client/native-entry";
 import { MobileDeck } from "./client/mobile/screen";
 import { registerDeckTabShortcuts } from "./client/tab-shortcuts";
@@ -63,6 +65,12 @@ export default function contribute(client: PluginClientContext) {
     }, [props.host.id]);
     return <DeckSettingsContent {...props} />;
   }
+  const removePluginListIcon = installNativePluginListIcon(() => {
+    if (typeof client.rpc !== "function") {
+      return Promise.reject(new Error("RPC unavailable"));
+    }
+    return client.rpc(bridgeInfoRpc, {});
+  });
   registerDeckTabShortcuts(client);
   client.addScreen({
     id: "main",
@@ -113,6 +121,7 @@ export default function contribute(client: PluginClientContext) {
     settingsSync.connect,
   );
   return () => {
+    removePluginListIcon();
     removeNativeEntries();
     sync.dispose();
     settingsSync.dispose();

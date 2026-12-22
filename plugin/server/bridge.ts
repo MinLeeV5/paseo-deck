@@ -1,6 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { resolveNativeModules } from "../shared/bridge";
+import {
+  extractSettingsBundlePaths,
+  resolveNativeModules,
+} from "../shared/bridge.ts";
+import { findMetroModule } from "../shared/model.ts";
 export async function readBridgeInfo() {
   const appDist =
     process.env.PASEO_DECK_APP_DIST ??
@@ -18,5 +22,22 @@ export async function readBridgeInfo() {
       "找不到本机 Paseo 的 Web 构建；请设置 PASEO_DECK_APP_DIST。",
     );
   const source = await readFile(join(jsDir, bundleName), "utf8");
-  return { bundleName, moduleIds: resolveNativeModules(source) };
+  const moduleIds = resolveNativeModules(source);
+  try {
+    const settingsBundleName =
+      extractSettingsBundlePaths(source)[0]?.split("/").pop() ??
+      (await readdir(jsDir)).find((name) =>
+        /^settings-screen-.*\.js$/.test(name),
+      );
+    if (settingsBundleName) {
+      const settingsSource = await readFile(
+        join(jsDir, settingsBundleName),
+        "utf8",
+      );
+      moduleIds.PluginTile = findMetroModule(settingsSource, "PluginTile");
+    }
+  } catch {
+    // Keep bridge info working on builds without a recognizable settings chunk.
+  }
+  return { bundleName, moduleIds };
 }

@@ -6,6 +6,7 @@ import {
   readNativeExport,
   resolveNativeModules,
 } from "../plugin/shared/bridge.ts";
+import { readBridgeInfo } from "../plugin/server/bridge.ts";
 
 function bundle(...extraModules) {
   const required = nativeExports.map((name) =>
@@ -122,4 +123,12 @@ test("Deck resolves its full bridge against the installed Paseo bundle", async (
     "createWorkspaceHostPort",
   ])
     assert.ok(Number.isInteger(ids[name]), `${name} is available in v0.22`);
+});
+
+test("readBridgeInfo resolves PluginTile from the installed Paseo settings bundle", async () => {
+  const info = await readBridgeInfo();
+  assert.ok(
+    Number.isInteger(info.moduleIds.PluginTile),
+    "PluginTile module ID is resolved from settings-screen chunk",
+  );
 });

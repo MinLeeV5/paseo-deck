@@ -1,10 +1,10 @@
 import {
-  addPane,
   resourceKey,
   type Board,
+  type DeckDestination,
   type Pane,
 } from "../shared/model.ts";
-import { adaptBoardLayout } from "../shared/layout.ts";
+import { adaptBoardLayout, addPaneToDestination } from "../shared/layout.ts";
 
 export type DeckAgentEntry = {
   serverId: string;
@@ -12,7 +12,7 @@ export type DeckAgentEntry = {
   agentId: string;
   title: string;
   workspaceName: string;
-  destination: "current" | "new";
+  destination: DeckDestination;
 };
 
 export function isAgentInDeck(board: Board, serverId: string, agentId: string) {
@@ -60,17 +60,19 @@ export function addDeckAgent(
   const groupId = board.groups.some((group) => group.id === focusedGroup)
     ? focusedGroup!
     : board.groups[0].id;
-  const next = addPane(board, pane, {
-    groupId,
-    newGroupId: entry.destination === "new" ? `group-${makeId()}` : undefined,
+  const result = addPaneToDestination(board, pane, entry.destination, {
+    focusedGroupId: groupId,
+    makeGroupId: () => `group-${makeId()}`,
   });
-  const opened = next.panes.find(
+  const opened = result.board.panes.find(
     (item) => resourceKey(item) === resourceKey(pane),
   )!;
   return {
-    board: next,
+    board: result.board,
     paneId: opened.id,
-    groupId: next.groups.find((group) => group.tabIds.includes(opened.id))!.id,
+    groupId: result.board.groups.find((group) =>
+      group.tabIds.includes(opened.id),
+    )!.id,
   };
 }
 

@@ -1,10 +1,11 @@
+import type { DeckDestination } from "../shared/model.ts";
 import type { PaseoAgent, PaseoWorkspace } from "./paseo-types";
 
 export const NATIVE_DECK_JOIN = "paseo-deck.join";
 export type NativeDeckJoin = {
   clientId: string;
   requestId: string;
-  destination: "current" | "new";
+  destination: DeckDestination;
 };
 export function readNativeDeckJoin(
   metadata: Record<string, unknown> | undefined,
@@ -14,7 +15,9 @@ export function readNativeDeckJoin(
   const value = marker as Partial<NativeDeckJoin>;
   return typeof value.clientId === "string" &&
     typeof value.requestId === "string" &&
-    (value.destination === "current" || value.destination === "new")
+    (value.destination === "auto" ||
+      value.destination === "current" ||
+      value.destination === "new")
     ? (value as NativeDeckJoin)
     : null;
 }

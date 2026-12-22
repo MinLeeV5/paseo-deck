@@ -150,6 +150,13 @@ export function resolveNativeModules(source: string): Record<string, number> {
     }),
   ]);
 }
+export function extractSettingsBundlePaths(indexSource: string): string[] {
+  const matches = indexSource.match(
+    /\/_expo\/static\/js\/web\/settings-screen-[^"'?#\s\\]+\.js/g,
+  );
+  return matches ? [...new Set(matches)] : [];
+}
+
 export const bridgeInfoRpc = defineRpc({
   name: "bridge.info",
   input: z.object({}),

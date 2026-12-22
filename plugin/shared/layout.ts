@@ -1,9 +1,16 @@
 import {
+  AUTO_MAX_HORIZONTAL_SPLITS,
   MAX_SPLITS,
+  activateTab,
+  addPane,
   moveTab,
   reconcileBoardLayout,
+  resourceKey,
   type Board,
+  type DeckDestination,
+  type Pane,
   type TabGroup,
+  type Target,
 } from "./model.ts";
 import {
   equalizeSplitTree,
@@ -379,6 +386,184 @@ export function splitDropPosition(
 }
 // Redistribute references rather than recreate resources. Inspectors stay with
 // their conversation, and each native resource keeps its existing pane ID.
+export function horizontalSplitColumns(board: LayoutInput): number {
+  if (!board.splitTree) return layoutTracks(board).columns;
+  const count = (node: SplitNode): number => {
+    if (node.type === "group") return 1;
+    return node.axis === "x"
+      ? count(node.first) + count(node.second)
+      : Math.max(count(node.first), count(node.second));
+  };
+  return count(board.splitTree);
+}
+
+export function autoSplitLimit(board: LayoutInput): number {
+  if (board.layout === "two") return 2;
+  if (board.layout === "three") return 3;
+  return AUTO_MAX_HORIZONTAL_SPLITS;
+}
+
+export type ResolvedDeckDestination =
+  | { kind: "existing"; paneId: string; groupId: string }
+  | { kind: "group"; groupId: string }
+  | { kind: "new"; groupId: string; horizontalRow: boolean };
+
+export function resolveDeckDestination(
+  board: Board,
+  candidate: { serverId: string; workspaceId: string; target?: Target },
+  destination: DeckDestination,
+  focusedGroupId?: string,
+): ResolvedDeckDestination {
+  const currentGroup =
+    board.groups.find((group) => group.id === focusedGroupId) ??
+    board.groups[0];
+  if (candidate.target) {
+    const key = resourceKey({
+      serverId: candidate.serverId,
+      workspaceId: candidate.workspaceId,
+      target: candidate.target,
+    });
+    const duplicate = board.panes.find((item) => resourceKey(item) === key);
+    if (duplicate) {
+      const existingGroup = board.groups.find((group) =>
+        group.tabIds.includes(duplicate.id),
+      );
+      if (existingGroup)
+        return {
+          kind: "existing",
+          paneId: duplicate.id,
+          groupId: existingGroup.id,
+        };
+    }
+  }
+  if (destination === "current")
+    return { kind: "group", groupId: currentGroup.id };
+  if (destination === "new")
+    return { kind: "new", groupId: currentGroup.id, horizontalRow: false };
+
+  if (currentGroup.tabIds.length === 0)
+    return { kind: "group", groupId: currentGroup.id };
+  const emptyGroup = board.groups.find((group) => group.tabIds.length === 0);
+  if (emptyGroup) return { kind: "group", groupId: emptyGroup.id };
+
+  const limit = Math.min(MAX_SPLITS, autoSplitLimit(board));
+  const canAutoSplit =
+    board.groups.length < limit &&
+    horizontalSplitColumns(board) < AUTO_MAX_HORIZONTAL_SPLITS;
+  const horizontalRow =
+    !board.splitTree &&
+    (!board.layout || board.layout === "auto") &&
+    board.direction === "row";
+
+  if (board.groups.length === 1 && canAutoSplit)
+    return { kind: "new", groupId: currentGroup.id, horizontalRow };
+
+  const matchingTabs = new Set(
+    board.panes
+      .filter(
+        (pane) =>
+          pane.serverId === candidate.serverId &&
+          pane.workspaceId === candidate.workspaceId,
+      )
+      .map((pane) => pane.id),
+  );
+  const matchingGroups = board.groups.filter((group) =>
+    group.tabIds.some((tabId) => matchingTabs.has(tabId)),
+  );
+  if (matchingGroups.length > 0) {
+    const focusedMatch = matchingGroups.find(
+      (group) => group.id === currentGroup.id,
+    );
+    const matched =
+      (focusedMatch?.activeTabId && matchingTabs.has(focusedMatch.activeTabId)
+        ? focusedMatch
+        : undefined) ??
+      matchingGroups.find(
+        (group) => group.activeTabId && matchingTabs.has(group.activeTabId),
+      ) ??
+      focusedMatch ??
+      matchingGroups[0];
+    return { kind: "group", groupId: matched.id };
+  }
+
+  if (canAutoSplit)
+    return { kind: "new", groupId: currentGroup.id, horizontalRow };
+  return { kind: "group", groupId: currentGroup.id };
+}
+
+export function addPaneToDestination(
+  board: Board,
+  pane: Pane,
+  destination: DeckDestination,
+  options?: {
+    focusedGroupId?: string;
+    makeGroupId?: () => string;
+    splitDirection?: Board["direction"];
+  },
+): { board: Board; paneId: string; groupId: string; createdGroup: boolean } {
+  const resolved = resolveDeckDestination(
+    board,
+    pane,
+    destination,
+    options?.focusedGroupId,
+  );
+  if (resolved.kind === "existing") {
+    return {
+      board: activateTab(board, resolved.paneId),
+      paneId: resolved.paneId,
+      groupId: resolved.groupId,
+      createdGroup: false,
+    };
+  }
+  if (resolved.kind === "group") {
+    return {
+      board: addPane(board, pane, { groupId: resolved.groupId }),
+      paneId: pane.id,
+      groupId: resolved.groupId,
+      createdGroup: false,
+    };
+  }
+  const newGroupId = options?.makeGroupId?.() ?? `group-${pane.id}`;
+  const base =
+    resolved.horizontalRow &&
+    !options?.splitDirection &&
+    board.groups.length >= 2
+      ? { ...board, splitTree: layoutTree(board) }
+      : board;
+  const added = addPane(base, pane, {
+    groupId: resolved.groupId,
+    newGroupId,
+  });
+  const finalBoard =
+    options?.splitDirection && added.groups.length > board.groups.length
+      ? {
+          ...added,
+          direction: options.splitDirection,
+          splitTree:
+            added.splitTree?.type === "split"
+              ? {
+                  ...added.splitTree,
+                  axis:
+                    options.splitDirection === "row"
+                      ? ("x" as const)
+                      : ("y" as const),
+                }
+              : added.splitTree,
+        }
+      : added;
+  const opened = finalBoard.panes.find(
+    (item) => resourceKey(item) === resourceKey(pane),
+  )!;
+  return {
+    board: finalBoard,
+    paneId: opened.id,
+    groupId: finalBoard.groups.find((group) =>
+      group.tabIds.includes(opened.id),
+    )!.id,
+    createdGroup: finalBoard.groups.length > board.groups.length,
+  };
+}
+
 export function applyLayoutPreset(
   board: Board,
   preset: LayoutPreset,

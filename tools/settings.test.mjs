@@ -119,12 +119,25 @@ test("deck preferences schema applies defaults and rejects invalid values", () =
     autoEqualizeSplits: true,
     subagentOpenTarget: "same_split",
     nativeJoinBehavior: "switch",
+    nativeJoinDestination: "auto",
     autoOpenBrowserTabs: true,
     autoTitleUnnamedWorkspaces: true,
     sidebarStatusBadges: "all",
   });
   assert.equal(
     deckPreferencesSchema.safeParse({ agentTabCloseAction: "delete" }).success,
+    false,
+  );
+  for (const destination of ["auto", "current", "new"]) {
+    assert.equal(
+      deckPreferencesSchema.safeParse({ nativeJoinDestination: destination })
+        .success,
+      true,
+    );
+  }
+  assert.equal(
+    deckPreferencesSchema.safeParse({ nativeJoinDestination: "everywhere" })
+      .success,
     false,
   );
   assert.deepEqual(

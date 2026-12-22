@@ -7,7 +7,10 @@ import {
 } from "./split-tree.ts";
 
 export const MAX_SPLITS = 8;
+export const AUTO_MAX_HORIZONTAL_SPLITS = 4;
 export const SPLIT_LIMIT_MESSAGE = `最多显示 ${MAX_SPLITS} 个分屏，请先关闭一个分屏。`;
+export const deckDestinationSchema = z.enum(["auto", "current", "new"]);
+export type DeckDestination = z.infer<typeof deckDestinationSchema>;
 const webUrl = z.string().refine((url) => mobilePageUrl(url) === url);
 
 export const targetSchema = z.discriminatedUnion("kind", [

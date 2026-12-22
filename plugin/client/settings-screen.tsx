@@ -464,6 +464,19 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
             onValueChange: (nativeJoinBehavior) =>
               update({ nativeJoinBehavior }),
           })}
+          {renderSelect({
+            testID: "deck-setting-native-join-destination",
+            label: "从原生会话加入 Deck 时的分屏位置",
+            hint: "作用于原生输入框「加入 Deck」按钮与命令中心。自动模式在单屏时拆分为双栏、按工作区归拢，且横向最多扩展至 4 个分屏。",
+            value: settings.nativeJoinDestination,
+            options: [
+              { label: "自动", value: "auto" },
+              { label: "当前分屏", value: "current" },
+              { label: "新分屏", value: "new" },
+            ],
+            onValueChange: (nativeJoinDestination) =>
+              update({ nativeJoinDestination }),
+          })}
           {renderSwitch({
             testID: "deck-setting-auto-browser",
             label: "自动在分屏打开工作区内置浏览器",

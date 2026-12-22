@@ -39,6 +39,7 @@ import {
   MAX_SPLITS,
   SPLIT_LIMIT_MESSAGE,
   type Board,
+  type DeckDestination,
   type Pane,
   type RelatedTabs,
   type Target,
@@ -65,8 +66,8 @@ import {
 import type { BoardEdit } from "./board-sync";
 import {
   focusControl,
-  readPickerNewSplit,
-  writePickerNewSplit,
+  readPickerDestination,
+  writePickerDestination,
   loadNativeBridge,
   scheduleFrame,
   focusConversation,
@@ -78,6 +79,7 @@ import {
 import { PaneFrame, TabStrip, type Rect } from "./pane-frame";
 import { LayoutDivider } from "./split-divider";
 import {
+  addPaneToDestination,
   applyLayoutPreset,
   boardGeometry,
   layoutTracks,
@@ -143,7 +145,7 @@ type Picker = {
   key: string;
   groupId: string;
   mode: PickerMode;
-  newSplit: boolean;
+  destination: DeckDestination;
   splitDirection?: Board["direction"];
   trigger: string;
   rect: Rect;
@@ -467,7 +469,7 @@ function HostBoard({
       groupId: string,
       anchor: View | null = null,
       mode: PickerMode = "agent",
-      newSplit = readPickerNewSplit(),
+      destination: DeckDestination = readPickerDestination(),
       splitDirection?: Board["direction"],
     ) => {
       const key = id();
@@ -478,7 +480,7 @@ function HostBoard({
         key,
         groupId,
         mode,
-        newSplit,
+        destination,
         splitDirection,
         trigger: `split-${mode === "menu" ? "menu" : "add"}-${groupId}`,
         rect: { left: 8, top: 8, width: 360, height: estimated },
@@ -522,7 +524,7 @@ function HostBoard({
   ]);
   const openSplit = useCallback(
     (direction: Board["direction"]) =>
-      showPicker(visibleGroup ?? groupFocus, null, "agent", true, direction),
+      showPicker(visibleGroup ?? groupFocus, null, "agent", "new", direction),
     [showPicker, visibleGroup, groupFocus],
   );
   const jumpToTab = useCallback(
@@ -604,7 +606,7 @@ function HostBoard({
       target: Target,
       workspaceId: string,
       groupId: string,
-      newSplit = false,
+      destination: DeckDestination = "current",
       sourceName?: string,
       splitDirection?: Board["direction"],
     ) => {
@@ -616,27 +618,25 @@ function HostBoard({
         const duplicate = boardRef.current.panes.find(
           (item) => resourceKey(item) === resourceKey(pane),
         );
-        const newGroupId = newSplit ? `group-${id()}` : undefined;
-        setBoard((current) => {
-          const next = addPane(current, pane, { groupId, newGroupId });
-          return splitDirection && next.groups.length > current.groups.length
-            ? {
-                ...next,
-                direction: splitDirection,
-                splitTree:
-                  next.splitTree?.type === "split"
-                    ? {
-                        ...next.splitTree,
-                        axis: splitDirection === "row" ? "x" : "y",
-                      }
-                    : next.splitTree,
-              }
-            : next;
-        });
-        const targetGroup = groupOf(duplicate?.id ?? pane.id)!;
+        const beforeCount = boardRef.current.groups.length;
+        const next = setBoard(
+          (current) =>
+            addPaneToDestination(current, pane, destination, {
+              focusedGroupId: groupId,
+              makeGroupId: () => `group-${id()}`,
+              splitDirection,
+            }).board,
+        );
+        const openedId =
+          duplicate?.id ??
+          next.panes.find((item) => resourceKey(item) === resourceKey(pane))
+            ?.id ??
+          pane.id;
+        const createdGroup = next.groups.length > beforeCount;
+        const targetGroup = groupOf(openedId)!;
         setFocusedGroup(targetGroup.id);
         setMaximized((current) =>
-          newSplit ? null : current ? targetGroup.id : null,
+          createdGroup ? null : current ? targetGroup.id : null,
         );
         setPicker(null);
         return true;
@@ -648,7 +648,7 @@ function HostBoard({
     [bridge.data, buildPane, setBoard, groupOf, toast],
   );
   const chooseTarget = useCallback(
-    (target: Target, workspaceId: string, destination?: boolean) => {
+    (target: Target, workspaceId: string, destination?: DeckDestination) => {
       const current = pickerRef.current;
       if (!current) return false;
       if (
@@ -663,7 +663,7 @@ function HostBoard({
         target,
         workspaceId,
         current.groupId,
-        destination ?? current.newSplit,
+        destination ?? current.destination,
         undefined,
         current.splitDirection,
       );
@@ -674,7 +674,10 @@ function HostBoard({
     (workspaceId: string) => {
       const selected = pickerRef.current;
       if (!selected || !browserTabs) return;
-      if (selected.newSplit && boardRef.current.groups.length >= MAX_SPLITS) {
+      if (
+        selected.destination === "new" &&
+        boardRef.current.groups.length >= MAX_SPLITS
+      ) {
         toast.error(SPLIT_LIMIT_MESSAGE);
         return;
       }
@@ -777,7 +780,7 @@ function HostBoard({
         { kind: "draft", draftId: `draft-${id()}` },
         pane.workspaceId,
         groupId,
-        false,
+        "current",
         pane.workspaceName,
       );
     else showPicker(groupId, null, "new");
@@ -788,7 +791,10 @@ function HostBoard({
       const selected = pickerRef.current;
       if (!selected || workspaceCreation.current)
         throw new Error("请等待当前操作完成。");
-      if (selected.newSplit && boardRef.current.groups.length >= MAX_SPLITS)
+      if (
+        selected.destination === "new" &&
+        boardRef.current.groups.length >= MAX_SPLITS
+      )
         throw new Error(SPLIT_LIMIT_MESSAGE);
       if (!bridge.data?.hasPanel("draft"))
         throw new Error("当前 Paseo 尚未注册 draft 面板。");
@@ -826,7 +832,9 @@ function HostBoard({
           { kind: "draft", draftId: `draft-${input.idempotencyKey}` },
           workspace.id,
           destination.id,
-          selected.newSplit && groups.length < MAX_SPLITS,
+          selected.destination === "new" && groups.length >= MAX_SPLITS
+            ? "current"
+            : selected.destination,
           snapshot ? workspaceLabel(snapshot) : undefined,
           selected.splitDirection,
         );
@@ -844,7 +852,10 @@ function HostBoard({
       const selected = pickerRef.current;
       if (!selected || fileCreation.current)
         throw new Error("请等待当前操作完成。");
-      if (selected.newSplit && boardRef.current.groups.length >= MAX_SPLITS)
+      if (
+        selected.destination === "new" &&
+        boardRef.current.groups.length >= MAX_SPLITS
+      )
         throw new Error(SPLIT_LIMIT_MESSAGE);
       const native = bridge.data;
       const client = native?.getHostRuntimeStore().getClient(host.id);
@@ -871,7 +882,7 @@ function HostBoard({
           { kind: "file", path: result.path ?? path },
           workspaceId,
           selected.groupId,
-          selected.newSplit,
+          selected.destination,
           undefined,
           selected.splitDirection,
         );
@@ -1233,7 +1244,7 @@ function HostBoard({
           target,
           pane.workspaceId,
           group.id,
-          side,
+          side ? "new" : "current",
           pane.workspaceName,
         );
       if (target.kind === "terminal") void directory.refetch();
@@ -1712,10 +1723,13 @@ function HostBoard({
   const createTerminalAt = useCallback(
     async (
       workspaceId: string,
-      selected: Pick<Picker, "groupId" | "newSplit" | "splitDirection">,
+      selected: Pick<Picker, "groupId" | "destination" | "splitDirection">,
     ) => {
       if (terminalCreation.current) return;
-      if (selected.newSplit && boardRef.current.groups.length >= MAX_SPLITS) {
+      if (
+        selected.destination === "new" &&
+        boardRef.current.groups.length >= MAX_SPLITS
+      ) {
         toast.error(SPLIT_LIMIT_MESSAGE);
         return;
       }
@@ -1729,7 +1743,7 @@ function HostBoard({
           { kind: "terminal", terminalId: terminal.id },
           workspaceId,
           selected.groupId,
-          selected.newSplit,
+          selected.destination,
           undefined,
           selected.splitDirection,
         );
@@ -1757,7 +1771,10 @@ function HostBoard({
       (item) => item.id === group?.activeTabId,
     );
     if (pane)
-      void createTerminalAt(pane.workspaceId, { groupId, newSplit: false });
+      void createTerminalAt(pane.workspaceId, {
+        groupId,
+        destination: "current",
+      });
     else showPicker(groupId, null, "new-terminal");
   }, [visibleGroup, groupFocus, createTerminalAt, showPicker]);
   const maximize = useCallback((groupId: string) => {
@@ -2156,9 +2173,9 @@ function HostBoard({
   const menuActions = picker
     ? (menuActionsByGroup.get(picker.groupId) ?? [])
     : [];
-  const updateDestination = useCallback((newSplit: boolean) => {
-    writePickerNewSplit(newSplit);
-    setPicker((current) => (current ? { ...current, newSplit } : current));
+  const updateDestination = useCallback((destination: DeckDestination) => {
+    writePickerDestination(destination);
+    setPicker((current) => (current ? { ...current, destination } : current));
   }, []);
   const iconScope = routeActive
     ? (picker && picker.mode !== "menu"
@@ -2548,7 +2565,7 @@ function HostBoard({
         openedAgentDecks={openedAgentDecks}
         openedResources={openedResources}
         browserTabs={browserTabs}
-        newSplit={picker!.newSplit}
+        destination={picker!.destination}
         onDestination={updateDestination}
         onOpen={chooseTarget}
         onTerminal={createTerminal}

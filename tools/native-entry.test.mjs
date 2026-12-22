@@ -70,6 +70,23 @@ test("native creation intents stay on the initiating client and require an expli
     assert.equal(readNativeDeckJoin({ [NATIVE_DECK_JOIN]: value }), null);
   }
   assert.deepEqual(readNativeDeckJoin(workspace().metadata), marker);
+  const autoMarker = { ...marker, destination: "auto" };
+  assert.deepEqual(
+    readNativeDeckJoin({ [NATIVE_DECK_JOIN]: autoMarker }),
+    autoMarker,
+  );
+  const autoJoined = [];
+  const autoObserver = createNativeWorkspaceJoins(
+    "this-device",
+    (...args) => autoJoined.push(args),
+    assert.fail,
+  );
+  autoObserver.workspace(
+    workspace({ metadata: { [NATIVE_DECK_JOIN]: autoMarker } }),
+  );
+  autoObserver.agent(agent());
+  assert.equal(autoJoined.length, 1);
+  assert.equal(autoJoined[0][2], "auto");
 });
 
 test("hidden Agents and unavailable workspaces never get automatically added", () => {

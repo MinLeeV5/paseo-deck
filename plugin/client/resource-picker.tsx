@@ -23,7 +23,11 @@ import {
   type TextInput as NativeTextInput,
 } from "react-native";
 import type { PluginIcon, PluginScreenProps } from "@getpaseo/plugin/client";
-import { resourceKey, type Target } from "../shared/model";
+import {
+  resourceKey,
+  type DeckDestination,
+  type Target,
+} from "../shared/model";
 import {
   createNativeWorkspaceRef,
   type NativeBridge,
@@ -158,9 +162,13 @@ type ResourcePickerProps = {
   openedAgentDecks: ReadonlyMap<string, number>;
   openedResources: ReadonlyMap<string, number>;
   browserTabs?: BrowserTabBridge;
-  newSplit: boolean;
-  onDestination(next: boolean): void;
-  onOpen(target: Target, workspaceId: string, destination?: boolean): void;
+  destination: DeckDestination;
+  onDestination(next: DeckDestination): void;
+  onOpen(
+    target: Target,
+    workspaceId: string,
+    destination?: DeckDestination,
+  ): void;
   onTerminal(workspaceId: string): void;
   onBrowser(workspaceId: string): void;
   onCreateWorkspace(input: WorkspaceCreation): Promise<void>;
@@ -231,7 +239,7 @@ function WorkspaceResourcePicker({
   openedAgentDecks,
   openedResources,
   browserTabs,
-  newSplit,
+  destination,
   onDestination,
   onOpen,
   onTerminal,
@@ -700,10 +708,10 @@ function WorkspaceResourcePicker({
     setSelectedKey(null);
     setFolder(path);
   }
-  function openRow(row: Result, destination?: boolean) {
+  function openRow(row: Result, overrideDestination?: DeckDestination) {
     if (!workspace || pending) return;
     if (row.folder !== undefined) enterFolder(row.folder);
-    else if (row.target) onOpen(row.target, workspace.id, destination);
+    else if (row.target) onOpen(row.target, workspace.id, overrideDestination);
   }
   function resourceActions(row: Result): PickerRowAction[] {
     const actions: PickerRowAction[] =
@@ -719,14 +727,19 @@ function WorkspaceResourcePicker({
             ]
           : [
               {
+                label: "自动分配分屏",
+                icon: "LayoutGrid",
+                run: () => openRow(row, "auto"),
+              },
+              {
                 label: "添加到当前分屏",
                 icon: "PanelLeft",
-                run: () => openRow(row, false),
+                run: () => openRow(row, "current"),
               },
               {
                 label: "添加到新分屏",
                 icon: "Columns2",
-                run: () => openRow(row, true),
+                run: () => openRow(row, "new"),
               },
             ];
     if (row.agentId)
@@ -1433,13 +1446,19 @@ function WorkspaceResourcePicker({
                   accessibilityLabel="目标分屏"
                   style={{ flexDirection: "row", gap: 3 }}
                 >
-                  {[false, true].map((value) => (
+                  {(
+                    [
+                      ["auto", "自动"],
+                      ["current", "当前分屏"],
+                      ["new", "新分屏"],
+                    ] as const
+                  ).map(([value, label]) => (
                     <PickerChip
-                      key={String(value)}
+                      key={value}
                       theme={theme}
-                      text={value ? "新分屏" : "当前分屏"}
+                      text={label}
                       role="radio"
-                      active={newSplit === value}
+                      active={destination === value}
                       disabled={pending}
                       onPress={() => onDestination(value)}
                     />

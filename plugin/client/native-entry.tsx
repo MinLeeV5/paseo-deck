@@ -13,7 +13,11 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useEffect, useSyncExternalStore } from "react";
 import { Platform } from "react-native";
-import { MAX_SPLITS, removeWorkspaceTabs } from "../shared/model";
+import {
+  MAX_SPLITS,
+  removeWorkspaceTabs,
+  type DeckDestination,
+} from "../shared/model";
 import { DeckIcon } from "./deck-icon";
 import { isAgentInDeck, workspaceDeckGroups } from "./deck-entry";
 import { createWorkspaceAutoTitles } from "./workspace-auto-title";
@@ -73,7 +77,7 @@ export function installNativeDeckEntries(
   let notifyInfo = (_message: string) => {};
   const join = (
     agent: Pick<PaseoAgent, "id" | "workspaceId" | "title">,
-    destination: "current" | "new",
+    destination: DeckDestination,
     open: boolean,
   ) => {
     if (!hostId || !agent.workspaceId)
@@ -127,10 +131,14 @@ export function installNativeDeckEntries(
             onPress() {
               const current = agents.get(agent.id);
               if (!current || !hostId) return;
-              const shouldSwitch =
-                readDeckSettings(hostId).nativeJoinBehavior === "switch";
-              join(current, "current", shouldSwitch);
-              if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+              const prefs = readDeckSettings(hostId);
+              const shouldSwitch = prefs.nativeJoinBehavior === "switch";
+              try {
+                join(current, prefs.nativeJoinDestination, shouldSwitch);
+                if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+              } catch (error) {
+                notifyError(error);
+              }
             },
           },
         },
@@ -296,6 +304,7 @@ export function installNativeDeckEntries(
         value={marker?.clientId === clientId ? marker.destination : "none"}
         options={[
           { value: "none", label: "不添加" },
+          { value: "auto", label: "自动分配分屏" },
           { value: "current", label: "添加到当前分屏" },
           { value: "new", label: "添加到新分屏" },
         ]}
@@ -304,7 +313,7 @@ export function installNativeDeckEntries(
             value === "new" &&
             readBoardSnapshot(host.id).groups.length >= MAX_SPLITS
           )
-            throw new Error("Deck 已达到 8 个分屏，请选择当前分屏。");
+            throw new Error("Deck 已达到 8 个分屏，请选择自动或当前分屏。");
           await setup.setMetadata({
             [NATIVE_DECK_JOIN]:
               value === "none"
@@ -373,14 +382,22 @@ export function installNativeDeckEntries(
       context: "agent",
       onSelect({ agent }) {
         ensureHost(agent.hostId);
-        const shouldSwitch =
-          readDeckSettings(agent.hostId).nativeJoinBehavior === "switch";
-        join(
-          { id: agent.id, workspaceId: agent.workspaceId, title: agent.title },
-          "current",
-          shouldSwitch,
-        );
-        if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+        const prefs = readDeckSettings(agent.hostId);
+        const shouldSwitch = prefs.nativeJoinBehavior === "switch";
+        try {
+          join(
+            {
+              id: agent.id,
+              workspaceId: agent.workspaceId,
+              title: agent.title,
+            },
+            prefs.nativeJoinDestination,
+            shouldSwitch,
+          );
+          if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+        } catch (error) {
+          notifyError(error);
+        }
       },
     }),
   );

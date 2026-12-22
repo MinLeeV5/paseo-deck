@@ -1,11 +1,11 @@
 import { Platform, type ScrollView } from "react-native";
-import type { TabGroup } from "../shared/model";
+import type { DeckDestination, TabGroup } from "../shared/model";
 import type { NativeBridge } from "./native-types";
 import {
   syncNativeComposer,
   type NativeComposerProps,
 } from "./composer-draft-sync";
-import type { ComponentType } from "react";
+import { createElement, type ComponentType } from "react";
 import { scopeNativeSubagentTrack } from "./subagent-track";
 import { installMobileSheetLayout } from "./mobile/sheet-layout";
 import type { SubagentTrackProps } from "./subagent-navigation";
@@ -32,10 +32,15 @@ import {
   readNativeExport,
   resolveNativeModules,
 } from "../shared/bridge";
+import {
+  installPluginListIconPatch,
+  type MetroDefine,
+} from "./plugin-list-icon";
 
 // Desktop/Web experiment. DOM globals are used only after the platform gate.
 declare const window: {
   __r?: (id: number) => Record<string, unknown>;
+  __d?: MetroDefine;
   localStorage: {
     length?: number;
     key?(index: number): string | null;
@@ -162,6 +167,40 @@ export function disposeNativeMobileSheetLayout(): void {
   disposeMobileSheetLayout = undefined;
 }
 
+export function installNativePluginListIcon(
+  fallback: () => Promise<BridgeInfo>,
+): () => void {
+  if (Platform.OS !== "web" || typeof window === "undefined") {
+    return () => {};
+  }
+  return installPluginListIconPatch({
+    runtime: window,
+    render: (Component, props) =>
+      createElement(Component as ComponentType<Record<string, unknown>>, props),
+    getScriptUrls: () =>
+      Array.from(document.scripts)
+        .map((script) => script.src)
+        .filter(Boolean),
+    fetchSource: async (url) => {
+      try {
+        const response = await fetch(url);
+        return response.ok ? await response.text() : undefined;
+      } catch {
+        return undefined;
+      }
+    },
+    readFallbackInfo: async () => {
+      try {
+        return await fallback();
+      } catch {
+        return undefined;
+      }
+    },
+    scheduleFrame: (callback) => window.requestAnimationFrame(callback),
+    cancelFrame: (id) => window.cancelAnimationFrame(id),
+  });
+}
+
 export async function loadNativeBridge(
   fallback: () => Promise<BridgeInfo>,
 ): Promise<NativeBridge> {
@@ -271,27 +310,26 @@ export async function loadNativeBridge(
   return bridgePromise;
 }
 const pickerDestinationKey = "paseo-deck:picker-destination";
-let unsavedPickerNewSplit: boolean | undefined;
+let unsavedPickerDestination: DeckDestination | undefined;
 
-export function readPickerNewSplit(): boolean {
-  if (unsavedPickerNewSplit !== undefined) return unsavedPickerNewSplit;
-  if (Platform.OS !== "web") return false;
+export function readPickerDestination(): DeckDestination {
+  if (unsavedPickerDestination !== undefined) return unsavedPickerDestination;
+  if (Platform.OS !== "web") return "auto";
   try {
-    return window.localStorage.getItem(pickerDestinationKey) === "new";
+    const raw = window.localStorage.getItem(pickerDestinationKey);
+    if (raw === "current" || raw === "new" || raw === "auto") return raw;
+    return "auto";
   } catch {
-    return false;
+    return "auto";
   }
 }
 
-export function writePickerNewSplit(newSplit: boolean): void {
-  unsavedPickerNewSplit = newSplit;
+export function writePickerDestination(destination: DeckDestination): void {
+  unsavedPickerDestination = destination;
   if (Platform.OS !== "web") return;
   try {
-    window.localStorage.setItem(
-      pickerDestinationKey,
-      newSplit ? "new" : "current",
-    );
-    unsavedPickerNewSplit = undefined;
+    window.localStorage.setItem(pickerDestinationKey, destination);
+    unsavedPickerDestination = undefined;
   } catch {
     // Keep the selection in memory when storage is unavailable.
   }
