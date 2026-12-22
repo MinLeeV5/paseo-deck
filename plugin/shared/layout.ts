@@ -564,6 +564,62 @@ export function addPaneToDestination(
   };
 }
 
+export function addPanesToDestination(
+  board: Board,
+  panes: readonly Pane[],
+  destination: DeckDestination,
+  options?: {
+    focusedGroupId?: string;
+    makeGroupId?: () => string;
+    splitDirection?: Board["direction"];
+  },
+): {
+  board: Board;
+  paneIds: string[];
+  focusedGroupId: string;
+  createdGroup: boolean;
+} {
+  if (panes.length === 0) {
+    return {
+      board,
+      paneIds: [],
+      focusedGroupId:
+        board.groups.find((group) => group.id === options?.focusedGroupId)
+          ?.id ?? board.groups[0].id,
+      createdGroup: false,
+    };
+  }
+  let currentBoard = board;
+  const paneIds: string[] = [];
+  const firstActivatedByGroup = new Map<string, string>();
+  let batchNewGroupId: string | undefined;
+  for (const pane of panes) {
+    const step =
+      destination === "new" && batchNewGroupId
+        ? addPaneToDestination(currentBoard, pane, "current", {
+            focusedGroupId: batchNewGroupId,
+          })
+        : addPaneToDestination(currentBoard, pane, destination, options);
+    currentBoard = step.board;
+    if (destination === "new" && !batchNewGroupId && step.createdGroup)
+      batchNewGroupId = step.groupId;
+    paneIds.push(step.paneId);
+    if (!firstActivatedByGroup.has(step.groupId))
+      firstActivatedByGroup.set(step.groupId, step.paneId);
+  }
+  for (const paneId of firstActivatedByGroup.values())
+    currentBoard = activateTab(currentBoard, paneId);
+  const firstGroup = currentBoard.groups.find((group) =>
+    group.tabIds.includes(paneIds[0]),
+  )!;
+  return {
+    board: currentBoard,
+    paneIds,
+    focusedGroupId: firstGroup.id,
+    createdGroup: currentBoard.groups.length > board.groups.length,
+  };
+}
+
 export function applyLayoutPreset(
   board: Board,
   preset: LayoutPreset,

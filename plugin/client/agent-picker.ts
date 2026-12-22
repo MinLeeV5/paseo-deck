@@ -1,4 +1,4 @@
-import type { PaseoAgent } from "./paseo-types";
+import type { PaseoAgent, PaseoProject, PaseoWorkspace } from "./paseo-types";
 import type { NativeStatusBucket } from "./native-types";
 
 export const agentGroups = [
@@ -96,6 +96,73 @@ export function groupPickerAgents(
           return second.localeCompare(first) || a.id.localeCompare(b.id);
         }),
     }));
+}
+
+export function collectRunningPickerAgents(
+  agents: readonly PaseoAgent[],
+  workspaces: readonly Pick<
+    PaseoWorkspace,
+    "id" | "projectId" | "internal" | "background" | "archivingAt"
+  >[],
+  openedAgentDecks: ReadonlyMap<string, number> = new Map(),
+  options?: {
+    projects?: readonly Pick<PaseoProject, "projectId">[];
+    preferredWorkspaceId?: string;
+  },
+): {
+  runningAgents: PaseoAgent[];
+  pendingAgents: PaseoAgent[];
+} {
+  const activeWorkspaces = workspaces.filter(
+    (workspace) =>
+      !workspace.internal && !workspace.background && !workspace.archivingAt,
+  );
+  const workspaceOrder = new Map<string, number>();
+  const registerWorkspace = (workspaceId: string) => {
+    if (!workspaceOrder.has(workspaceId))
+      workspaceOrder.set(workspaceId, workspaceOrder.size);
+  };
+  if (
+    options?.preferredWorkspaceId &&
+    activeWorkspaces.some(
+      (workspace) => workspace.id === options.preferredWorkspaceId,
+    )
+  ) {
+    registerWorkspace(options.preferredWorkspaceId);
+  }
+  if (options?.projects) {
+    for (const project of options.projects) {
+      for (const workspace of activeWorkspaces) {
+        if (workspace.projectId === project.projectId)
+          registerWorkspace(workspace.id);
+      }
+    }
+  }
+  for (const workspace of activeWorkspaces) registerWorkspace(workspace.id);
+
+  const runningAgents = agents
+    .filter(
+      (agent) =>
+        !agent.archivedAt &&
+        !agent.background &&
+        !agent.internal &&
+        Boolean(agent.workspaceId) &&
+        workspaceOrder.has(agent.workspaceId!) &&
+        pickerAgentActivity(agent).running,
+    )
+    .sort((a, b) => {
+      const orderDiff =
+        workspaceOrder.get(a.workspaceId!)! -
+        workspaceOrder.get(b.workspaceId!)!;
+      if (orderDiff !== 0) return orderDiff;
+      const first = a.attentionTimestamp ?? a.lastUserMessageAt ?? a.updatedAt;
+      const second = b.attentionTimestamp ?? b.lastUserMessageAt ?? b.updatedAt;
+      return second.localeCompare(first) || a.id.localeCompare(b.id);
+    });
+  const pendingAgents = runningAgents.filter(
+    (agent) => !openedAgentDecks.has(agent.id),
+  );
+  return { runningAgents, pendingAgents };
 }
 
 // Keep the lightweight directory current for status-only updates, including

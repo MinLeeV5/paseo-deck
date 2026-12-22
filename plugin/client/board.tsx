@@ -80,6 +80,7 @@ import { PaneFrame, TabStrip, type Rect } from "./pane-frame";
 import { LayoutDivider } from "./split-divider";
 import {
   addPaneToDestination,
+  addPanesToDestination,
   applyLayoutPreset,
   boardGeometry,
   layoutTracks,
@@ -669,6 +670,57 @@ function HostBoard({
       );
     },
     [openTarget, browserTabs, toast],
+  );
+  const chooseTargets = useCallback(
+    (
+      entries: readonly { target: Target; workspaceId: string }[],
+      destination?: DeckDestination,
+    ) => {
+      const current = pickerRef.current;
+      if (!current || entries.length === 0) return false;
+      try {
+        const panes = entries.map((entry) => {
+          const parsed = targetSchema.parse(entry.target);
+          if (bridge.data && !bridge.data.hasPanel(parsed.kind))
+            throw new Error(`当前 Paseo 尚未注册 ${parsed.kind} 面板。`);
+          return buildPane(parsed, entry.workspaceId);
+        });
+        const targetDestination = destination ?? current.destination;
+        const groupIds = panes.map(() => `group-${id()}`);
+        const beforeCount = boardRef.current.groups.length;
+        const next = setBoard((value) => {
+          let index = 0;
+          return addPanesToDestination(value, panes, targetDestination, {
+            focusedGroupId: current.groupId,
+            makeGroupId: () => groupIds[index++] ?? `group-${id()}`,
+            splitDirection: current.splitDirection,
+          }).board;
+        });
+        const firstKey = resourceKey(panes[0]);
+        const openedId =
+          next.panes.find((item) => resourceKey(item) === firstKey)?.id ??
+          panes[0].id;
+        const createdGroup = next.groups.length > beforeCount;
+        const targetGroup = next.groups.find((group) =>
+          group.tabIds.includes(openedId),
+        );
+        if (targetGroup) {
+          setFocusedGroup(targetGroup.id);
+          setMaximized((prev) =>
+            createdGroup ? null : prev ? targetGroup.id : null,
+          );
+        }
+        setPicker(null);
+        toast.show(`已加入 ${panes.length} 个运行中的 Agent`, {
+          variant: "success",
+        });
+        return true;
+      } catch (error) {
+        toast.error(errorMessage(error));
+        return false;
+      }
+    },
+    [bridge.data, buildPane, setBoard, toast],
   );
   const createBrowser = useCallback(
     (workspaceId: string) => {
@@ -2568,6 +2620,7 @@ function HostBoard({
         destination={picker!.destination}
         onDestination={updateDestination}
         onOpen={chooseTarget}
+        onOpenMany={chooseTargets}
         onTerminal={createTerminal}
         onBrowser={createBrowser}
         onCreateWorkspace={createWorkspace}

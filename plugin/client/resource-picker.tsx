@@ -50,6 +50,7 @@ import { DialogButton, DialogInput } from "./add-dialog-ui";
 import type { WorkspaceCreation } from "./workspace-creation";
 import { sortPickerProjects } from "./project-picker";
 import {
+  collectRunningPickerAgents,
   groupPickerAgents,
   pickerAgentActivity,
   type AgentFilter,
@@ -169,6 +170,10 @@ type ResourcePickerProps = {
     workspaceId: string,
     destination?: DeckDestination,
   ): void;
+  onOpenMany(
+    entries: readonly { target: Target; workspaceId: string }[],
+    destination?: DeckDestination,
+  ): void;
   onTerminal(workspaceId: string): void;
   onBrowser(workspaceId: string): void;
   onCreateWorkspace(input: WorkspaceCreation): Promise<void>;
@@ -242,6 +247,7 @@ function WorkspaceResourcePicker({
   destination,
   onDestination,
   onOpen,
+  onOpenMany,
   onTerminal,
   onBrowser,
   onCreateWorkspace,
@@ -542,6 +548,28 @@ function WorkspaceResourcePicker({
       ) ?? [],
     [directory?.agents, workspace?.id],
   );
+  const {
+    runningAgents: allRunningAgents,
+    pendingAgents: pendingRunningAgents,
+  } = useMemo(
+    () =>
+      collectRunningPickerAgents(
+        directory?.agents ?? [],
+        workspaces,
+        openedAgentDecks,
+        { projects, preferredWorkspaceId: workspace?.id },
+      ),
+    [directory?.agents, workspaces, openedAgentDecks, projects, workspace?.id],
+  );
+  function openAllRunningAgents() {
+    if (pending || pendingRunningAgents.length === 0) return;
+    onOpenMany(
+      pendingRunningAgents.map((agent) => ({
+        target: { kind: "agent", agentId: agent.id },
+        workspaceId: agent.workspaceId!,
+      })),
+    );
+  }
   const needle = query.trim().toLocaleLowerCase();
   const matches = (text: string) => text.toLocaleLowerCase().includes(needle);
   const agentSections = useMemo(
@@ -1435,51 +1463,73 @@ function WorkspaceResourcePicker({
             backgroundColor: c.surface1,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            {(workspace || form?.kind === "workspace") && (
-              <>
-                <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
-                  打开到
-                </Text>
-                <View
-                  accessibilityRole="radiogroup"
-                  accessibilityLabel="目标分屏"
-                  style={{ flexDirection: "row", gap: 3 }}
-                >
-                  {(
-                    [
-                      ["auto", "自动"],
-                      ["current", "当前分屏"],
-                      ["new", "新分屏"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <PickerChip
-                      key={value}
-                      theme={theme}
-                      text={label}
-                      role="radio"
-                      active={destination === value}
-                      disabled={pending}
-                      onPress={() => onDestination(value)}
-                    />
-                  ))}
-                </View>
-              </>
-            )}
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
             {!form && (
-              <IconButton
+              <AddAllRunningButton
+                bridge={bridge}
                 theme={theme}
-                label="刷新资源"
-                icon="RefreshCw"
-                size={27}
+                compact={compact}
+                totalRunningCount={allRunningAgents.length}
+                pendingCount={pendingRunningAgents.length}
                 disabled={pending}
-                onPress={() => {
-                  onRefresh();
-                  if (mode === "file" && client?.listDirectory && workspace)
-                    void fileDirectory.refetch();
-                }}
+                onPress={openAllRunningAgents}
               />
             )}
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+            >
+              {(workspace || form?.kind === "workspace") && (
+                <>
+                  <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
+                    打开到
+                  </Text>
+                  <View
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel="目标分屏"
+                    style={{ flexDirection: "row", gap: 3 }}
+                  >
+                    {(
+                      [
+                        ["auto", "自动"],
+                        ["current", "当前分屏"],
+                        ["new", "新分屏"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <PickerChip
+                        key={value}
+                        theme={theme}
+                        text={label}
+                        role="radio"
+                        active={destination === value}
+                        disabled={pending}
+                        onPress={() => onDestination(value)}
+                      />
+                    ))}
+                  </View>
+                </>
+              )}
+              {!form && (
+                <IconButton
+                  theme={theme}
+                  label="刷新资源"
+                  icon="RefreshCw"
+                  size={27}
+                  disabled={pending}
+                  onPress={() => {
+                    onRefresh();
+                    if (mode === "file" && client?.listDirectory && workspace)
+                      void fileDirectory.refetch();
+                  }}
+                />
+              )}
+            </View>
           </View>
           <View
             style={{
@@ -2039,6 +2089,105 @@ function PickerChip({
       {trailingIcon && (
         <Icon name={trailingIcon} size={11} color={colors.foregroundMuted} />
       )}
+    </Pressable>
+  );
+}
+
+function AddAllRunningButton({
+  bridge,
+  theme,
+  compact,
+  totalRunningCount,
+  pendingCount,
+  disabled,
+  onPress,
+}: {
+  bridge: NativeBridge;
+  theme: Theme;
+  compact: boolean;
+  totalRunningCount: number;
+  pendingCount: number;
+  disabled: boolean;
+  onPress(): void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const c = theme.colors;
+  const isDisabled = disabled || pendingCount === 0;
+  const allAdded = pendingCount === 0 && totalRunningCount > 0;
+  const label =
+    pendingCount > 0
+      ? compact
+        ? `加入运行中 (${pendingCount})`
+        : `加入全部运行中 (${pendingCount})`
+      : allAdded
+        ? compact
+          ? "运行中已加入"
+          : "运行中已全部加入"
+        : compact
+          ? "加入运行中"
+          : "加入全部运行中";
+  const accessibilityLabel =
+    pendingCount > 0
+      ? `加入全部 ${pendingCount} 个正在运行的 Agent`
+      : allAdded
+        ? "所有正在运行的 Agent 已在 Deck 中"
+        : "当前没有正在运行的 Agent";
+  return (
+    <Pressable
+      testID="split-add-all-running"
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: isDisabled }}
+      aria-disabled={isDisabled}
+      disabled={isDisabled}
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onFocus={() => setFocused(keyboardFocusVisible())}
+      onBlur={() => setFocused(false)}
+      style={({ pressed }) => ({
+        minHeight: 36,
+        paddingHorizontal: compact ? 10 : 12,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        borderRadius: 7,
+        borderWidth: 1,
+        borderColor: focused ? c.accent : c.border,
+        backgroundColor: hovered || pressed ? c.surface2 : c.surface0,
+        opacity: isDisabled ? 0.45 : pressed ? 0.8 : 1,
+      })}
+    >
+      {pendingCount > 0 ? (
+        <View
+          aria-hidden
+          style={{
+            width: 14,
+            height: 14,
+            flexShrink: 0,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <bridge.StatusRing />
+        </View>
+      ) : allAdded ? (
+        <Icon name="Check" size={13} color={c.statusSuccess} />
+      ) : (
+        <Icon name="Activity" size={13} color={c.foregroundMuted} />
+      )}
+      <Text
+        numberOfLines={1}
+        style={{
+          color: pendingCount > 0 ? c.foreground : c.foregroundMuted,
+          fontSize: 12,
+          fontWeight: "500",
+        }}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }

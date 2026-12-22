@@ -10,8 +10,10 @@ import {
   moveTab,
   removeTab,
   boardSchema,
+  SPLIT_LIMIT_MESSAGE,
 } from "../plugin/shared/model.ts";
 import {
+  addPanesToDestination,
   applyLayoutPreset,
   boardGeometry,
   resolveDeckDestination,
@@ -420,4 +422,140 @@ test("auto destination respects two/three presets, eight-split cap, and deduplic
   assert.equal(existing.board.panes.length, full.panes.length);
   assert.equal(existing.board.groups.length, 8);
   assert.equal(existing.groupId, full.groups[1].id);
+});
+
+const makeAgentPane = (id, workspaceId, agentId = id) => ({
+  id,
+  serverId: "host",
+  workspaceId,
+  workspaceName: workspaceId,
+  title: id,
+  target: { kind: "agent", agentId },
+});
+
+test("addPanesToDestination in auto mode fills empty splits, groups workspaces, caps at four equal columns, and activates first added per group", () => {
+  const store = createBoardStore(() => empty());
+  const emptyResult = addPanesToDestination(store.read("host"), [], "auto");
+  assert.equal(emptyResult.board, store.read("host"));
+  assert.deepEqual(emptyResult.paneIds, []);
+  assert.equal(emptyResult.createdGroup, false);
+
+  const withEmptySlot = {
+    ...empty(),
+    groups: [
+      { id: "slot-1", tabIds: [], activeTabId: null },
+      { id: "slot-2", tabIds: [], activeTabId: null },
+    ],
+  };
+  let seq = 0;
+  const panes = [
+    makeAgentPane("p-a1", "ws-a"),
+    makeAgentPane("p-a2", "ws-a"),
+    makeAgentPane("p-b1", "ws-b"),
+    makeAgentPane("p-b2", "ws-b"),
+    makeAgentPane("p-c1", "ws-c"),
+    makeAgentPane("p-d1", "ws-d"),
+    makeAgentPane("p-e1", "ws-e"),
+  ];
+  const result = addPanesToDestination(withEmptySlot, panes, "auto", {
+    focusedGroupId: "slot-1",
+    makeGroupId: () => `auto-group-${seq++}`,
+  });
+  const published = store.publish("host", result.board);
+  assert.equal(published.groups.length, 4);
+  assert.equal(result.createdGroup, true);
+  assert.equal(result.focusedGroupId, "slot-1");
+  assert.equal(boardSchema.safeParse(published).success, true);
+
+  const geometry = boardGeometry(published, 1200, 800);
+  for (const rect of geometry.rects.values()) {
+    assert.ok(Math.abs(rect.width - 300) < 0.001);
+    assert.equal(rect.height, 800);
+  }
+  assert.deepEqual(published.groups[0].tabIds, ["p-a1", "p-d1", "p-e1"]);
+  assert.equal(published.groups[0].activeTabId, "p-a1");
+  assert.deepEqual(published.groups[1].tabIds, ["p-a2"]);
+  assert.equal(published.groups[1].activeTabId, "p-a2");
+  assert.deepEqual(published.groups[2].tabIds, ["p-b1", "p-b2"]);
+  assert.equal(published.groups[2].activeTabId, "p-b1");
+  assert.deepEqual(published.groups[3].tabIds, ["p-c1"]);
+  assert.equal(published.groups[3].activeTabId, "p-c1");
+});
+
+test("addPanesToDestination in current mode appends all panes without splitting and activates the first added", () => {
+  const initial = addDeckAgent(empty(), {
+    ...entry,
+    workspaceId: "ws-0",
+    agentId: "existing",
+  }).board;
+  const panes = [makeAgentPane("p-1", "ws-a"), makeAgentPane("p-2", "ws-b")];
+  const result = addPanesToDestination(initial, panes, "current", {
+    focusedGroupId: initial.groups[0].id,
+  });
+  assert.equal(result.board.groups.length, 1);
+  assert.equal(result.createdGroup, false);
+  assert.equal(result.focusedGroupId, initial.groups[0].id);
+  assert.deepEqual(result.board.groups[0].tabIds.slice(-2), ["p-1", "p-2"]);
+  assert.equal(result.board.groups[0].activeTabId, "p-1");
+});
+
+test("addPanesToDestination in new mode opens a single split, handles leading duplicates, and enforces the eight-split limit", () => {
+  const existingPane = makeAgentPane("existing-pane", "ws-0", "existing-agent");
+  const initial = addDeckAgent(empty(), {
+    ...entry,
+    workspaceId: "ws-0",
+    agentId: "existing-agent",
+  }).board;
+  let seq = 0;
+  const result = addPanesToDestination(
+    initial,
+    [
+      existingPane,
+      makeAgentPane("new-1", "ws-a"),
+      makeAgentPane("new-2", "ws-b"),
+    ],
+    "new",
+    {
+      focusedGroupId: initial.groups[0].id,
+      makeGroupId: () => `batch-new-${seq++}`,
+      splitDirection: "column",
+    },
+  );
+  assert.equal(result.board.groups.length, 2);
+  assert.equal(result.createdGroup, true);
+  assert.equal(result.board.direction, "column");
+  assert.equal(result.focusedGroupId, initial.groups[0].id);
+  assert.deepEqual(result.board.groups[1].tabIds, ["new-1", "new-2"]);
+  assert.equal(result.board.groups[1].activeTabId, "new-1");
+
+  let full = addDeckAgent(empty(), {
+    ...entry,
+    workspaceId: "ws-0",
+    agentId: "agent-0",
+    destination: "current",
+  }).board;
+  while (full.groups.length < 8) {
+    full = addDeckAgent(full, {
+      ...entry,
+      workspaceId: `ws-${full.groups.length}`,
+      agentId: `agent-${full.groups.length}`,
+      destination: "new",
+    }).board;
+  }
+  assert.throws(
+    () =>
+      addPanesToDestination(
+        full,
+        [
+          makeAgentPane("overflow-1", "ws-x"),
+          makeAgentPane("overflow-2", "ws-y"),
+        ],
+        "new",
+        {
+          focusedGroupId: full.groups[0].id,
+          makeGroupId: () => "overflow-group",
+        },
+      ),
+    { message: SPLIT_LIMIT_MESSAGE },
+  );
 });

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  collectRunningPickerAgents,
   groupPickerAgents,
   pickerAgentActivity,
   sameAgentDirectoryEntry,
@@ -232,5 +233,100 @@ test("directory updates publish background and attention changes without rebuild
       lastUserMessageAt: "2026-11-16T09:00:00Z",
     }),
     false,
+  );
+});
+
+test("collectRunningPickerAgents gathers pending running and initializing agents across active workspaces in priority order", () => {
+  const projects = [{ projectId: "proj-a" }, { projectId: "proj-b" }];
+  const workspaces = [
+    { id: "ws-b1", projectId: "proj-b" },
+    { id: "ws-a1", projectId: "proj-a" },
+    { id: "ws-a2", projectId: "proj-a" },
+    { id: "ws-internal", projectId: "proj-a", internal: true },
+    { id: "ws-background", projectId: "proj-a", background: true },
+    { id: "ws-archiving", projectId: "proj-a", archivingAt: "2026-12-01" },
+  ];
+  const entries = [
+    agent("b1-run", {
+      workspaceId: "ws-b1",
+      status: "running",
+      updatedAt: "2026-12-01T10:00:00Z",
+    }),
+    agent("a1-init", {
+      workspaceId: "ws-a1",
+      status: "initializing",
+      updatedAt: "2026-12-01T08:00:00Z",
+    }),
+    agent("a1-perm", {
+      workspaceId: "ws-a1",
+      status: "running",
+      pendingPermissions: [{ id: "perm-1" }],
+      updatedAt: "2026-12-01T09:00:00Z",
+    }),
+    agent("a1-opened", {
+      workspaceId: "ws-a1",
+      status: "running",
+      updatedAt: "2026-12-01T11:00:00Z",
+    }),
+    agent("a1-tie-b", {
+      workspaceId: "ws-a1",
+      status: "running",
+      updatedAt: "2026-12-01T07:00:00Z",
+    }),
+    agent("a1-tie-a", {
+      workspaceId: "ws-a1",
+      status: "running",
+      updatedAt: "2026-12-01T07:00:00Z",
+    }),
+    agent("a2-preferred", {
+      workspaceId: "ws-a2",
+      status: "running",
+      updatedAt: "2026-12-01T06:00:00Z",
+    }),
+    agent("idle", { workspaceId: "ws-a1", status: "idle" }),
+    agent("archived", {
+      workspaceId: "ws-a1",
+      status: "running",
+      archivedAt: "2026-12-01",
+    }),
+    agent("bg-agent", {
+      workspaceId: "ws-a1",
+      status: "running",
+      background: true,
+    }),
+    agent("internal-agent", {
+      workspaceId: "ws-a1",
+      status: "running",
+      internal: true,
+    }),
+    agent("in-internal-ws", { workspaceId: "ws-internal", status: "running" }),
+    agent("in-bg-ws", { workspaceId: "ws-background", status: "running" }),
+    agent("in-archiving-ws", {
+      workspaceId: "ws-archiving",
+      status: "running",
+    }),
+    agent("unknown-ws", { workspaceId: "ws-missing", status: "running" }),
+  ];
+
+  const opened = new Map([["a1-opened", 1]]);
+  const result = collectRunningPickerAgents(entries, workspaces, opened, {
+    projects,
+    preferredWorkspaceId: "ws-a2",
+  });
+  assert.deepEqual(
+    result.runningAgents.map((item) => item.id),
+    [
+      "a2-preferred",
+      "a1-opened",
+      "a1-perm",
+      "a1-init",
+      "a1-tie-a",
+      "a1-tie-b",
+      "b1-run",
+    ],
+  );
+  assert.deepEqual(
+    result.pendingAgents.map((item) => item.id),
+    ["a2-preferred", "a1-perm", "a1-init", "a1-tie-a", "a1-tie-b", "b1-run"],
   );
 });

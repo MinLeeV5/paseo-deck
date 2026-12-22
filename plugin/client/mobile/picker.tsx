@@ -10,6 +10,7 @@ import {
   type MobileCard,
   type MobileKind,
 } from "../../shared/mobile-deck";
+import { collectRunningPickerAgents } from "../agent-picker";
 import { type Directory, workspaceLabel } from "../directory";
 import type { PaseoWorkspace } from "../paseo-types";
 import { activeWorkspaces, cardForWorkspace } from "./data";
@@ -149,6 +150,26 @@ export function MobilePicker({
   const workspace = workspaces.find((entry) => entry.id === workspaceId);
   const selectedCards = Object.values(selected);
   const saved = useMemo(() => new Set(cards.map(mobileCardKey)), [cards]);
+  const pendingRunningCards = useMemo(() => {
+    const active = activeWorkspaces(directory);
+    const workspaceById = new Map(active.map((entry) => [entry.id, entry]));
+    const { runningAgents } = collectRunningPickerAgents(
+      directory?.agents ?? [],
+      active,
+    );
+    return runningAgents.flatMap((agent) => {
+      const owner = agent.workspaceId
+        ? workspaceById.get(agent.workspaceId)
+        : undefined;
+      if (!owner) return [];
+      const card = cardForWorkspace(
+        owner,
+        { kind: "agent", agentId: agent.id },
+        agent.title?.trim() || "Agent",
+      );
+      return saved.has(mobileCardKey(card)) ? [] : [card];
+    });
+  }, [directory, saved]);
   const fileDirectory = useQuery({
     queryKey: ["deck-mobile-directory", hostId, workspaceId, folder],
     queryFn: () => listDirectory({ workspaceId: workspace!.id, path: folder }),
@@ -531,15 +552,27 @@ export function MobilePicker({
         <Text style={[s.caption, { color: colors.foregroundMuted }]}>
           已选 {selectedCards.length} 项
         </Text>
-        <MobileAction
-          testID="mobile-picker-add"
-          theme={theme}
-          label="添加到 Deck"
-          primary
-          disabled={!selectedCards.length}
-          busy={saving}
-          onPress={() => onAdd(selectedCards)}
-        />
+        <View style={[s.row, { flexWrap: "wrap", justifyContent: "flex-end" }]}>
+          {pendingRunningCards.length > 0 && (
+            <MobileAction
+              testID="mobile-picker-add-running"
+              theme={theme}
+              icon="Activity"
+              label={`加入运行中 (${pendingRunningCards.length})`}
+              disabled={saving}
+              onPress={() => onAdd(pendingRunningCards)}
+            />
+          )}
+          <MobileAction
+            testID="mobile-picker-add"
+            theme={theme}
+            label="添加到 Deck"
+            primary
+            disabled={!selectedCards.length}
+            busy={saving}
+            onPress={() => onAdd(selectedCards)}
+          />
+        </View>
       </View>
     </View>
   );
