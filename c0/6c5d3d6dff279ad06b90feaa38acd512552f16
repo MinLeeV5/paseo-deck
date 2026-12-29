@@ -1,0 +1,97 @@
+README.md
+  73dbc1199e94beb2 183-188,214
+plugin/OVERVIEW.zh-CN.md
+  73dbc1199e94beb2 18,64
+plugin/server/mobile-resources.ts
+  73dbc1199e94beb2 1
+plugin/client/board-state.ts
+  73dbc1199e94beb2 7,30,193-234,236,242,304-306
+tools/agent-auto-title.test.mjs
+  73dbc1199e94beb2 1-375
+plugin/shared/bridge.ts
+  73dbc1199e94beb2 68-73,158-168,170,173,178-186,195-197
+plugin/client/plugin-list-icon.ts
+  73dbc1199e94beb2 1-4,344-345,350,352-353,357-361,370-372,378-382
+tools/bridge.test.mjs
+  73dbc1199e94beb2 7,109-118,127-155,167,171
+tools/native-workspace.test.mjs
+  73dbc1199e94beb2 1-102
+plugin/client/plugin-pane.tsx
+  73dbc1199e94beb2 17,29-34,109-110,113
+tools/plugin-list-icon.test.mjs
+  73dbc1199e94beb2 306-358
+plugin/server/host-daemon.ts
+  73dbc1199e94beb2 1-129
+plugin/server/board-sync.ts
+  73dbc1199e94beb2 44
+plugin/shared/settings.ts
+  73dbc1199e94beb2 24
+plugin/client/settings-screen.tsx
+  73dbc1199e94beb2 496-506
+plugin/server/settings.ts
+  73dbc1199e94beb2 32
+plugin/server/agent-title-model.ts
+  73dbc1199e94beb2 1-154
+plugin/client/web.ts
+  73dbc1199e94beb2 33,128-131,230,274-287,318
+plugin/client/official-menus.tsx
+  73dbc1199e94beb2 7,11-12,68-69,126,139
+plugin/client/native-types.ts
+  73dbc1199e94beb2 9-10,16,34-47,84-85,89-102,160,175-181,198,207-211,288-293,296-298,300-301
+plugin/OVERVIEW.md
+  73dbc1199e94beb2 18,64
+plugin/client/script-operations.ts
+  73dbc1199e94beb2 1-53
+plugin/client/workspace-actions.tsx
+  73dbc1199e94beb2 7,42-45,156-191,200-201,220
+tools/settings.test.mjs
+  73dbc1199e94beb2 124,132-136,166-172,181-184,195,205
+plugin/client/workspace-types.ts
+  73dbc1199e94beb2 5,12-13,92-93,156-161
+README.zh-CN.md
+  73dbc1199e94beb2 185,190,220
+plugin/client/native-workspace.ts
+  73dbc1199e94beb2 1-96
+plugin/client/native-pane.tsx
+  73dbc1199e94beb2 24,75,89,94-98,102-105,318-321,391-395,397-411,428-429,434-435,451-458,460-462,465,472-480,482-489,502,506-562,602-603,619,625
+plugin/index.server.ts
+  73dbc1199e94beb2 2,11-12,14
+plugin/shared/board-sync.ts
+  73dbc1199e94beb2 83-93
+tools/workspace-scripts.test.mjs
+  73dbc1199e94beb2 6,183-237
+plugin/server/bridge.ts
+  73dbc1199e94beb2 2,5-6,8,26-35,37-42,45
+plugin/client/pane-frame.tsx
+  73dbc1199e94beb2 290
+plugin/server/agent-auto-title.ts
+  73dbc1199e94beb2 1-221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "c06c5d3d6dff279ad06b90feaa38acd512552f16",
+  "prompts": {
+    "73dbc1199e94beb2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c1ff-8904-73e0-9769-8d4c0e9e2a9d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 1913,
+      "total_deletions": 395,
+      "accepted_lines": 1762,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/a1263f7cb2c7e1a8a01e44270debd83f3ec1e2b225e04fdcdaf317412b967b14",
+      "token_usage": {
+        "input_tokens": 320804,
+        "output_tokens": 49444,
+        "cache_read_tokens": 20002278,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
