@@ -1,0 +1,37 @@
+README.md
+  ebb90e54855adcb4 8,57,60
+package.json
+  ebb90e54855adcb4 3
+plugin/package.json
+  ebb90e54855adcb4 4
+README.zh-CN.md
+  ebb90e54855adcb4 8,57,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "c355d90804341392eb4147e4e76e87052035f48e",
+  "prompts": {
+    "ebb90e54855adcb4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c22d-d62e-7a80-ab8c-6d6df0becc68",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 20660,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/b8613cac1653a31225ed03c2880c6c9645127cb671d61be8970cbb1f1cca1fbb",
+      "token_usage": {
+        "input_tokens": 833744,
+        "output_tokens": 153159,
+        "cache_read_tokens": 67274741,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
