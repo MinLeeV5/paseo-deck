@@ -1,10 +1,11 @@
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import {
   extractSettingsBundlePaths,
-  resolveNativeModules,
+  findPluginTileModule,
+  resolveBridgeInfo,
 } from "../shared/bridge.ts";
-import { findMetroModule } from "../shared/model.ts";
+
 export async function readBridgeInfo() {
   const appDist =
     process.env.PASEO_DECK_APP_DIST ??
@@ -22,22 +23,24 @@ export async function readBridgeInfo() {
       "找不到本机 Paseo 的 Web 构建；请设置 PASEO_DECK_APP_DIST。",
     );
   const source = await readFile(join(jsDir, bundleName), "utf8");
-  const moduleIds = resolveNativeModules(source);
-  try {
-    const settingsBundleName =
-      extractSettingsBundlePaths(source)[0]?.split("/").pop() ??
-      (await readdir(jsDir)).find((name) =>
-        /^settings-screen-.*\.js$/.test(name),
+  const info = resolveBridgeInfo(bundleName, source);
+  // 0.23 loads the shared plugins chunk directly from index.html.
+  const paths = [
+    ...extractSettingsBundlePaths(index),
+    ...extractSettingsBundlePaths(source),
+  ];
+  const names = paths.length
+    ? paths.map((path) => basename(path))
+    : (await readdir(jsDir).catch(() => [] as string[])).filter((name) =>
+        /^(?:settings-screen|__common)-[\w-]+\.js$/.test(name),
       );
-    if (settingsBundleName) {
-      const settingsSource = await readFile(
-        join(jsDir, settingsBundleName),
-        "utf8",
-      );
-      moduleIds.PluginTile = findMetroModule(settingsSource, "PluginTile");
+  for (const name of new Set(names)) {
+    const chunk = await readFile(join(jsDir, name), "utf8").catch(() => "");
+    const id = findPluginTileModule(chunk);
+    if (id !== undefined) {
+      info.moduleIds.PluginTile = id;
+      break;
     }
-  } catch {
-    // Keep bridge info working on builds without a recognizable settings chunk.
   }
-  return { bundleName, moduleIds };
+  return info;
 }

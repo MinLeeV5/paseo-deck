@@ -2,14 +2,15 @@ import type { ComponentType, ReactNode } from "react";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import type { Pane, Target } from "../shared/model";
 import type { PaseoWorkspace } from "./paseo-types";
+import type { ScriptOperations } from "./script-operations";
 
 type UI = ComponentType<{ children?: ReactNode; [key: string]: unknown }>;
 type ServiceLink = { label: string; url: string; kind?: string };
 type WorkspaceScript = PaseoWorkspace["scripts"][number];
 type WorkspaceScriptActions = {
   start(name: string): void;
-  stop(name: string): void;
-  restart(name: string): void;
+  stop(script: string | WorkspaceScript): void;
+  restart(script: string | WorkspaceScript): void;
   copyUrl(link: ServiceLink): void;
   isStartPending: boolean;
   isStopPending: boolean;
@@ -88,6 +89,8 @@ export type PluginPanelRequest = {
 };
 export interface WorkspaceBridge {
   useWorkspaceScriptActions(input: {
+    operations?: ScriptOperations;
+    operationsState?: object;
     client: unknown;
     serverId: string;
     workspaceId: string;
@@ -150,10 +153,12 @@ export interface WorkspaceBridge {
     pluginId: string,
   ): InstalledPlugin | null;
   usePublishPanelInstanceAttributes(value: { modified: boolean }): void;
-  usePaneContext(): {
-    state?: Pane["state"];
-    setCurrentTabState(state: Pane["state"]): void;
-  };
+  usePaneContext():
+    | {
+        state?: Pane["state"];
+        setCurrentTabState(state: Pane["state"]): void;
+      }
+    | { commands: { setCurrentTabState(state: Pane["state"]): void } };
   pluginButtonStore: {
     subscribe(listener: () => void): () => void;
     getSnapshot(): PluginButton[];

@@ -14,8 +14,7 @@ import type { SplitPluginContextValue } from "./workspace-types";
 export const SplitPluginContext = createContext<
   (SplitPluginContextValue & { bridge: NativeBridge }) | null
 >(null);
-// Render inside WorkspacePaneContent so native dirty-file tracking, focus and
-// retained activity still apply; only panel navigation is scoped to our group.
+// Both host generations provide a pane context for dirty tracking and focus.
 export function SplitPluginPanel() {
   const context = useContext(SplitPluginContext);
   if (!context) throw new Error("Plugin pane context is unavailable");
@@ -27,6 +26,12 @@ export function SplitPluginPanel() {
     (value) => value.id === target.panelId && value.context === target.context,
   );
   const native = bridge.usePaneContext();
+  const paneState = bridge.usePaneTabState?.();
+  const tabState = "commands" in native ? paneState : native.state;
+  const setState =
+    "commands" in native
+      ? native.commands.setCurrentTabState
+      : native.setCurrentTabState;
   const [modified, setModified] = useState(false);
   bridge.usePublishPanelInstanceAttributes({ modified });
   const state = useMemo(
@@ -101,11 +106,11 @@ export function SplitPluginPanel() {
   );
   const tab = useMemo(
     () => ({
-      state: native.state,
-      setState: native.setCurrentTabState,
+      state: tabState,
+      setState,
       setModified,
     }),
-    [native.state, native.setCurrentTabState],
+    [tabState, setState],
   );
   if (!plugin || !panel)
     return (

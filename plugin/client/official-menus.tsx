@@ -4,9 +4,12 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import type { PaseoWorkspace } from "./paseo-types";
 import type { NativeBridge } from "./native-types";
+import type { ScriptOperations } from "./script-operations";
 import { IconButton } from "./compact-ui";
 
 export type ScriptMenuProps = {
+  operations?: ScriptOperations;
+  operationsState?: object;
   serverId: string;
   workspaceId: string;
   scripts: PaseoWorkspace["scripts"];
@@ -62,6 +65,8 @@ export function ScriptMenu({
     <>
       {props.scripts.map((script) => {
         const running = script.lifecycle === "running";
+        // 0.23 needs the terminal ID as well as the script name.
+        const controlTarget = props.operations ? script : script.scriptName;
         const terminal =
           script.terminalId && props.liveTerminalIds.includes(script.terminalId)
             ? script.terminalId
@@ -118,7 +123,7 @@ export function ScriptMenu({
                   size={24}
                   theme={theme}
                   disabled={actions.isStopPending}
-                  onPress={() => actions.restart(script.scriptName)}
+                  onPress={() => actions.restart(controlTarget)}
                 />
               )}
               <IconButton
@@ -131,7 +136,7 @@ export function ScriptMenu({
                 }
                 onPress={() =>
                   running
-                    ? actions.stop(script.scriptName)
+                    ? actions.stop(controlTarget)
                     : actions.start(script.scriptName)
                 }
               />

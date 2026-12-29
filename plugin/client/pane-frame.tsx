@@ -287,6 +287,7 @@ const statusLabels: Record<NativeStatusBucket, string> = {
   needs_input: "等待输入或审批",
   failed: "运行失败",
   running: "运行中",
+  waiting: "等待后台任务",
   attention: "未读",
   done: "",
 };

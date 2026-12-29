@@ -21,6 +21,7 @@ import {
   type NativePaneInput,
   type NativeWorkspaceRef,
 } from "./native-types";
+import { createPaneWorkspace, scopePaneWorkspace } from "./native-workspace";
 import { onNativeActionShortcut } from "./web";
 import { SplitPluginContext, SplitPluginPanel } from "./plugin-pane";
 import { SplitSubagentNavigation } from "./subagent-track";
@@ -71,6 +72,7 @@ export const NativeKeyboard = memo(function NativeKeyboard(
 });
 
 function ActionBindings({
+  bridge,
   useActionScope,
   useActionHandler,
   enabled,
@@ -84,22 +86,23 @@ function ActionBindings({
 }: NativeKeyboardProps &
   Required<Pick<NativeBridge, "useActionScope" | "useActionHandler">>) {
   const scope = useActionScope("paseo-deck/board", { active: enabled });
+  const prefix = bridge.workspaceActionPrefix ?? "paseo/workspace.";
   const handlers: Record<
     string,
     (index?: number) => void | { handled: false }
   > = {
-    "paseo/workspace.tab.menu.open": onNewTab,
-    "paseo/workspace.tab.close-current": onCloseTab,
-    "paseo/workspace.tab.next": () => onCycleTab(1),
-    "paseo/workspace.tab.previous": () => onCycleTab(-1),
-    "paseo/workspace.tab.navigate.index": (index) => {
+    [`${prefix}tab.menu.open`]: onNewTab,
+    [`${prefix}tab.close-current`]: onCloseTab,
+    [`${prefix}tab.next`]: () => onCycleTab(1),
+    [`${prefix}tab.previous`]: () => onCycleTab(-1),
+    [`${prefix}tab.navigate.index`]: (index) => {
       if (index === undefined) return { handled: false };
       onJumpTab(index - 1);
     },
-    "paseo/workspace.tab.target.agent": onNewAgent,
-    "paseo/workspace.terminal.new": onNewTerminal,
-    "paseo/workspace.pane.split.right": () => onSplit("row"),
-    "paseo/workspace.pane.split.down": () => onSplit("column"),
+    [`${prefix}tab.target.agent`]: onNewAgent,
+    [`${prefix}terminal.new`]: onNewTerminal,
+    [`${prefix}pane.split.right`]: () => onSplit("row"),
+    [`${prefix}pane.split.down`]: () => onSplit("column"),
   };
   useActionHandler(
     Object.keys(handlers),
@@ -312,23 +315,10 @@ function NativePaneContent({
     () => createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
     [pane.serverId, pane.workspaceId],
   );
-  // Paseo 0.22's sheet bridge reads the workspace and screen-model contexts
-  // while rendering SubagentsTrack. Deck owns a retained pane instead of a
-  // full WorkspaceScreen, so create the same lightweight model context here
-  // when the host exposes the factories. Older builds simply skip this layer.
-  const workspaceModel = useMemo(() => {
-    if (
-      !bridge.WorkspaceProvider ||
-      !bridge.WorkspaceScreenModelProvider ||
-      !bridge.createWorkspaceScreenModel ||
-      !bridge.createWorkspaceHostPort
-    )
-      return null;
-    const hostPort = bridge.createWorkspaceHostPort({
-      onUserAction: () => {},
-    });
-    return bridge.createWorkspaceScreenModel(workspace, hostPort);
-  }, [bridge, workspace]);
+  const workspaceModel = useMemo(
+    () => createPaneWorkspace(bridge, workspace),
+    [bridge, workspace],
+  );
   useEffect(
     () => () => {
       workspaceModel?.dispose?.();
@@ -398,10 +388,27 @@ function NativePaneContent({
     return () => timelineSync?.replaceVisibleAgentIds(workspaceKey, []);
   }, [timelineSync, workspaceKey, agentId, active]);
   const tabIds = useMemo(() => [tabId], [tabId]);
+  // Paseo opens conversation file links with two different shapes:
+  // the pane context calls `(request: { location, disposition })` while
+  // AssistantFileLinkResolverProvider calls `(target, disposition)` where the
+  // target also carries a `raw` field. Extract only the fields a Deck file tab
+  // needs and route `side` opens through the side split.
   const openFile = useCallback(
-    (location: { path: string; lineStart?: number; lineEnd?: number }) =>
-      onOpen({ kind: "file", ...location }),
-    [onOpen],
+    (
+      location: { path: string; lineStart?: number; lineEnd?: number },
+      disposition?: string,
+    ) => {
+      if (!location?.path) return;
+      const target: Target = {
+        kind: "file",
+        path: location.path,
+        ...(location.lineStart ? { lineStart: location.lineStart } : {}),
+        ...(location.lineEnd ? { lineEnd: location.lineEnd } : {}),
+      };
+      if (disposition === "side") onOpenSide(target);
+      else onOpen(target);
+    },
+    [onOpen, onOpenSide],
   );
   const input = useMemo<NativePaneInput>(
     () => ({
@@ -418,12 +425,14 @@ function NativePaneContent({
       host: "main",
       panelRevision: 0,
       onOpenTab: onOpen,
-      onOpenPreferredTarget: onOpen,
+      // Keep the native preview source out of onOpen's workspace ID argument.
+      onOpenPreferredTarget: (target) => onOpen(target),
       onOpenTargetToSide: onOpenSide,
       onCloseCurrentTab: onClose,
       onRetargetCurrentTab: onRetarget,
       onSetCurrentTabState: onState,
-      onOpenWorkspaceFile: (request) => openFile(request.location),
+      onOpenWorkspaceFile: (request) =>
+        openFile(request.location, request.disposition),
       onOpenImportSheet: onImport,
     }),
     [
@@ -439,30 +448,45 @@ function NativePaneContent({
       openFile,
     ],
   );
+  const buildContent = bridge.buildWorkspacePaneContentModel;
+  const model = useMemo(
+    () =>
+      workspaceModel && !buildContent
+        ? scopePaneWorkspace(workspaceModel, input)
+        : workspaceModel,
+    [workspaceModel, buildContent, input],
+  );
   const content = useMemo(() => {
-    const native = bridge.buildWorkspacePaneContentModel(input);
-    return pane.target.kind === "plugin"
+    if (!buildContent) return undefined;
+    const native = buildContent(input);
+    return input.tab.kind === "plugin"
       ? { ...(native as Record<string, unknown>), Component: SplitPluginPanel }
       : native;
-  }, [bridge, input]);
+  }, [buildContent, input]);
   const sheetHost = useMemo(
     () => ({
       workspaceKey,
       serverId: pane.serverId,
       workspaceId: pane.workspaceId,
       isWorkspaceFocused: active,
-      buildContent: (
-        tab: NativePaneInput["tab"],
-        closeCurrentTab: () => void,
-      ) =>
-        bridge.buildWorkspacePaneContentModel({
-          ...input,
-          tab,
-          host: "sheet",
-          onCloseCurrentTab: closeCurrentTab,
-        }),
+      buildContent:
+        buildContent &&
+        ((tab: NativePaneInput["tab"], closeCurrentTab: () => void) =>
+          buildContent({
+            ...input,
+            tab,
+            host: "sheet",
+            onCloseCurrentTab: closeCurrentTab,
+          })),
     }),
-    [workspaceKey, pane.serverId, pane.workspaceId, active, bridge, input],
+    [
+      workspaceKey,
+      pane.serverId,
+      pane.workspaceId,
+      active,
+      buildContent,
+      input,
+    ],
   );
   const pluginContext = useMemo(
     () => ({
@@ -475,12 +499,67 @@ function NativePaneContent({
     }),
     [bridge, pane, theme, compact, onOpen],
   );
-  let child: ReactNode = createElement(bridge.WorkspacePaneContent, {
-    content,
+  const focus = {
     isWorkspaceFocused: active,
     isPaneFocused: focused && active,
     onFocusPane: onFocus,
-  });
+  };
+  let child: ReactNode;
+  if (buildContent) {
+    child = createElement(bridge.WorkspacePaneContent, { ...focus, content });
+  } else if (pane.target.kind === "plugin") {
+    // The new host selects a registered component internally. Supply its
+    // contexts locally so plugin navigation can still stay inside Deck.
+    if (
+      !bridge.PaneProvider ||
+      !bridge.PaneFocusProvider ||
+      !bridge.usePaneTabState
+    )
+      throw new Error("原生插件面板上下文不可用。");
+    child = (
+      <bridge.PaneProvider
+        value={{
+          workspace,
+          tabId,
+          paneId: tabId,
+          host: input.host,
+          commands: {
+            openTab: onOpen,
+            openPreferredTarget: input.onOpenPreferredTarget,
+            openTargetToSide: onOpenSide,
+            closeCurrentTab: onClose,
+            retargetCurrentTab: onRetarget,
+            setCurrentTabState: onState,
+            openFileInWorkspace: input.onOpenWorkspaceFile,
+            openImportSheet: onImport,
+          },
+        }}
+        target={input.tab.target}
+        state={input.tab.state}
+        panelRevision={input.panelRevision}
+      >
+        <bridge.PaneFocusProvider
+          value={{
+            ...focus,
+            isInteractive: focused && active,
+            focusPane: onFocus,
+          }}
+        >
+          <SplitPluginPanel />
+        </bridge.PaneFocusProvider>
+      </bridge.PaneProvider>
+    );
+  } else {
+    child = createElement(bridge.WorkspacePaneContent, {
+      ...focus,
+      tab: input.tab,
+      paneId: tabId,
+      // 0.23 enables "open to side" only for the explorer host.
+      host: input.tab.kind === "files" ? "explorer" : "main",
+      panelRevision: input.panelRevision,
+      onCloseCurrentTab: onClose,
+    });
+  }
   if (pane.target.kind === "plugin")
     child = createElement(
       SplitPluginContext.Provider,
@@ -520,7 +599,8 @@ function NativePaneContent({
       { value: sheetHost },
       child,
     );
-  child = createElement(bridge.DiffDocumentWorkspaceCacheProvider, {}, child);
+  if (bridge.DiffDocumentWorkspaceCacheProvider)
+    child = createElement(bridge.DiffDocumentWorkspaceCacheProvider, {}, child);
   if (bridge.WorkspaceFocusProvider)
     child = createElement(
       bridge.WorkspaceFocusProvider,
@@ -536,13 +616,13 @@ function NativePaneContent({
   // inside this stable pane instead of retaining it in Paseo's global map.
   child = createElement(bridge.ComposerEditingSessionsProvider, {}, child);
   if (
-    workspaceModel &&
+    model &&
     bridge.WorkspaceProvider &&
     bridge.WorkspaceScreenModelProvider
   ) {
     child = createElement(
       bridge.WorkspaceScreenModelProvider,
-      { model: workspaceModel },
+      { model },
       child,
     );
     child = createElement(bridge.WorkspaceProvider, { workspace }, child);

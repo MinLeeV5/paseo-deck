@@ -4,6 +4,7 @@ import { Platform } from "react-native";
 import {
   readDeckBoardRpc,
   watchDeckBoard,
+  watchLocalAgentTitles,
   writeDeckBoardRpc,
 } from "../shared/board-sync";
 import {
@@ -26,6 +27,7 @@ import {
 import {
   readDeckSettings,
   readLocalBoardSyncEnabled,
+  subscribeDeckSettings,
   subscribeLocalBoardSyncEnabled,
 } from "./settings-state";
 
@@ -188,16 +190,58 @@ export function installDeckBoardSync(client: PluginClientContext) {
     sessionCleanups.delete(hostId);
     sessions.delete(hostId);
   };
+  const observeLocalTitles = (hostId: string) => {
+    const contract = watchLocalAgentTitles;
+    if (!contract || typeof client.subscribe !== "function") return;
+    let release: ReturnType<PluginClientContext["subscribe"]> | undefined;
+    let key = "[]";
+    const update = () => {
+      const agentIds = readDeckSettings(hostId).autoCorrectAgentTitles
+        ? boards
+            .read(hostId)
+            .panes.flatMap(({ target }) =>
+              target.kind === "agent" ? [target.agentId] : [],
+            )
+            .sort()
+        : [];
+      const next = JSON.stringify(agentIds);
+      if (key === next) return;
+      release?.();
+      release = undefined;
+      key = next;
+      if (!agentIds.length) return;
+      const reset = () => {
+        if (key === next) key = "[]";
+      };
+      try {
+        release = client.subscribe(contract, { agentIds }, () => {}, {
+          onClosed: reset,
+        });
+        void release.ready.catch(reset);
+      } catch {
+        // Older hosts may not support subscription RPCs.
+        reset();
+      }
+    };
+    const stopBoard = boards.subscribe(update);
+    const stopSettings = subscribeDeckSettings(update);
+    update();
+    sessionCleanups.set(hostId, () => {
+      stopBoard();
+      stopSettings();
+      release?.();
+    });
+  };
   const connectHost = (hostId: string) => {
+    if (sessionCleanups.has(hostId)) return;
     if (!readLocalBoardSyncEnabled()) {
-      disconnectHost(hostId);
       const localBoard =
         readLocalBoard(legacyKey(hostId)) ?? boards.read(hostId);
       publish(hostId, localBoard, "local");
       setStatus(hostId, { status: "local" });
+      observeLocalTitles(hostId);
       return;
     }
-    if (sessions.has(hostId)) return;
     if (typeof client.rpc !== "function") {
       setStatus(hostId, { status: "local" });
       return;
@@ -257,16 +301,9 @@ export function installDeckBoardSync(client: PluginClientContext) {
   };
   const stopSyncToggle = subscribeLocalBoardSyncEnabled(() => {
     for (const hostId of connectedHosts) {
-      if (readLocalBoardSyncEnabled()) {
-        setStatus(hostId, loadingBoard);
-        connectHost(hostId);
-      } else {
-        disconnectHost(hostId);
-        const localBoard =
-          readLocalBoard(legacyKey(hostId)) ?? boards.read(hostId);
-        publish(hostId, localBoard, "local");
-        setStatus(hostId, { status: "local" });
-      }
+      disconnectHost(hostId);
+      if (readLocalBoardSyncEnabled()) setStatus(hostId, loadingBoard);
+      connectHost(hostId);
     }
   });
   return {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "../plugin/node_modules/typescript/lib/typescript.js";
+import { createDeckScriptOperations } from "../plugin/client/script-operations.ts";
 
 const source = await readFile(
   new URL("../plugin/client/official-menus.tsx", import.meta.url),
@@ -177,5 +178,62 @@ test("running scripts in More can be viewed, stopped, and restarted", () => {
     ["view", "terminal"],
     ["stop", "dev"],
     ["restart", "dev"],
+  ]);
+});
+
+test("hosts without script operations keep the legacy script hook", () => {
+  const bridge = { createWorkspaceHostPort: () => assert.fail("unused") };
+  assert.equal(
+    createDeckScriptOperations(bridge, "host", "workspace"),
+    undefined,
+  );
+});
+
+test("0.23 opens script terminals in Deck and shares operations between both menus", () => {
+  const { props, bridge, theme, calls } = harness("running", {
+    resolveLocalLink: () => null,
+  });
+  const operationsState = { pending: false };
+  const operations = { getSnapshot: () => operationsState };
+  bridge.createWorkspaceHostPort = (options) => options;
+  bridge.createScriptOperations = (workspace, host, tabs, pending) => {
+    assert.deepEqual(workspace, {
+      serverId: props.serverId,
+      workspaceId: props.workspaceId,
+      key: "script-host:workspace",
+    });
+    pending.trackScriptTerminal("terminal");
+    tabs.open({ kind: "terminal", terminalId: "terminal" });
+    host.reportScriptFailure("failure");
+    return operations;
+  };
+  const current = createDeckScriptOperations(
+    bridge,
+    props.serverId,
+    props.workspaceId,
+    props.onScriptTerminalStarted,
+    (error) => calls.push(["error", error]),
+  );
+  const useActions = bridge.useWorkspaceScriptActions;
+  bridge.useWorkspaceScriptActions = (input) => {
+    assert.equal(input.operations, operations);
+    assert.equal(input.operationsState, operationsState);
+    return useActions(input);
+  };
+  const shared = {
+    ...props,
+    bridge,
+    operations: current,
+    operationsState: current.getSnapshot(),
+  };
+  ScriptButton(shared);
+  const nodes = descendants(ScriptMenu({ ...shared, theme }));
+  nodes.find((node) => node.props?.label === "停止 dev").props.onPress();
+  nodes.find((node) => node.props?.label === "重启 dev").props.onPress();
+  assert.deepEqual(calls, [
+    ["started", "terminal"],
+    ["error", "failure"],
+    ["stop", props.scripts[0]],
+    ["restart", props.scripts[0]],
   ]);
 });

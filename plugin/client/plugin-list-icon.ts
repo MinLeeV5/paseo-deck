@@ -1,4 +1,7 @@
-import { extractSettingsBundlePaths } from "../shared/bridge.ts";
+import {
+  extractSettingsBundlePaths,
+  findPluginTileModule,
+} from "../shared/bridge.ts";
 import { findMetroModule } from "../shared/model.ts";
 import { deckIconUri } from "./deck-icon-data.ts";
 
@@ -338,20 +341,24 @@ export function installPluginListIconPatch(
       if (typeof runtime.__r !== "function" || disposed || patchedByDefine) {
         return;
       }
-      const indexUrl = getScriptUrls().find((url) =>
-        INDEX_BUNDLE_URL.test(url),
-      );
+      const scripts = getScriptUrls();
+      const indexUrl = scripts.find((url) => INDEX_BUNDLE_URL.test(url));
       const indexSource = indexUrl ? await fetchSource(indexUrl) : undefined;
       let pluginTileId: number | undefined;
       let queryClientId: number | undefined;
 
-      if (indexUrl && indexSource) {
+      if (indexUrl) {
         try {
-          queryClientId = findMetroModule(indexSource, "queryClient");
+          if (indexSource)
+            queryClientId = findMetroModule(indexSource, "queryClient");
         } catch {
           // Cache pulse is optional when queryClient cannot be resolved.
         }
-        for (const path of extractSettingsBundlePaths(indexSource)) {
+        const paths = new Set([
+          ...scripts.flatMap(extractSettingsBundlePaths),
+          ...extractSettingsBundlePaths(indexSource ?? ""),
+        ]);
+        for (const path of paths) {
           if (disposed || patchedByDefine) return;
           let settingsUrl: string;
           try {
@@ -360,20 +367,19 @@ export function installPluginListIconPatch(
             continue;
           }
           const settingsSource = await fetchSource(settingsUrl);
-          if (!settingsSource || !settingsSource.includes("PluginTile")) {
-            continue;
-          }
-          try {
-            pluginTileId = findMetroModule(settingsSource, "PluginTile");
-            break;
-          } catch {
-            // Try the next settings bundle candidate if any.
-          }
+          if (!settingsSource) continue;
+          pluginTileId = findPluginTileModule(settingsSource);
+          if (pluginTileId !== undefined) break;
         }
       }
 
       if (pluginTileId === undefined && readFallbackInfo) {
         const info = await readFallbackInfo();
+        if (
+          indexUrl &&
+          info?.bundleName !== indexUrl.split("/").pop()?.split(/[?#]/)[0]
+        )
+          return;
         if (typeof info?.moduleIds?.PluginTile === "number") {
           pluginTileId = info.moduleIds.PluginTile;
         }

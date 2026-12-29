@@ -180,6 +180,12 @@ Clients connected to the same Paseo host share their Deck layout. The host saves
 
 ![Plugin button preferences in Paseo Deck](assets/button-settings.png)
 
+## Automatic Agent titles
+
+On Paseo 0.21+, automatic Agent titles are enabled by default for each host. To turn them off, disable **根据会话自动修正 Agent 标题** under **Plugins → Paseo Deck → 工作区与外观**. After a top-level Deck Agent successfully completes a turn, Deck sends its current title and excerpts of recent user messages and the latest reply to the host’s Paseo metadata generation model. This uses additional model calls and updates the original conversation title across clients.
+
+Deck only revises blank titles, titles derived from the first prompt and titles it generated itself. Rename an Agent manually, remove it from Deck or turn the setting off to stop updates. Devices with an independent layout register only the Agent IDs with the host while connected.
+
 ## Keyboard shortcuts
 
 Shortcuts act on the focused split and follow Paseo's configured bindings. These are desktop defaults on macOS:
@@ -205,6 +211,7 @@ On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Se
 - **0.16.0**: full bridge resolution, plugin compilation, Web native Agent panels, and menu shortcut blocking verified. See the [compatibility review](COMPATIBILITY-0.16.md) for changes, proposed additions, and test boundaries.
 - **0.20.2**: tested splits, shortcuts, agents, files, and terminals on macOS Desktop. In the phone-sized Web layout, tested `AgentChat` sending and receiving messages and sharing a draft with the original conversation.
 - **0.22.0**: adapted to the workspace context, retained panels, and modified Tab state, fixing the native panel `Invariant failed` error. Older builds fall back to the existing panel context.
+- **0.23.0** uses the workspace model for native panes and script actions. Deck detects the available APIs and keeps the existing integration for older clients. We verified the native conversation pane, title setting and title updates with the packaged Web clients and matching daemons on **0.22.1** and **0.23.0**, using Paseo’s mock provider.
 - This experimental plugin reuses **private Paseo UI components** without modifying application files. Future app builds may require a compatibility update; an unsupported build displays an error.
 - Third-party panels keep their own behavior and requirements. GitLens, conversation bookmarks, and Keep awake were exercised; this does not establish compatibility with every plugin.
 

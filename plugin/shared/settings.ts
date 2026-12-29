@@ -21,6 +21,7 @@ export const deckPreferencesSchema = z.object({
   nativeJoinBehavior: z.enum(["switch", "stay"]).default("switch"),
   nativeJoinDestination: deckDestinationSchema.default("auto"),
   autoOpenBrowserTabs: z.boolean().default(true),
+  autoCorrectAgentTitles: z.boolean().default(true),
   autoTitleUnnamedWorkspaces: z.boolean().default(true),
   sidebarStatusBadges: z.enum(["all", "alerts", "hidden"]).default("all"),
 });

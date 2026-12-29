@@ -121,11 +121,17 @@ test("deck preferences schema applies defaults and rejects invalid values", () =
     nativeJoinBehavior: "switch",
     nativeJoinDestination: "auto",
     autoOpenBrowserTabs: true,
+    autoCorrectAgentTitles: true,
     autoTitleUnnamedWorkspaces: true,
     sidebarStatusBadges: "all",
   });
   assert.equal(
     deckPreferencesSchema.safeParse({ agentTabCloseAction: "delete" }).success,
+    false,
+  );
+  assert.equal(
+    deckPreferencesSchema.safeParse({ autoCorrectAgentTitles: "false" })
+      .success,
     false,
   );
   for (const destination of ["auto", "current", "new"]) {
@@ -157,12 +163,25 @@ test("deck preferences schema applies defaults and rejects invalid values", () =
   );
 });
 
+test("old preferences enable Agent titles by default and preserve an explicit opt-out", () => {
+  const existing = { autoTitleUnnamedWorkspaces: false };
+  assert.equal(restoreDeckPreferences(existing).autoCorrectAgentTitles, true);
+  assert.equal(
+    restoreDeckPreferences({ ...existing, autoCorrectAgentTitles: false })
+      .autoCorrectAgentTitles,
+    false,
+  );
+});
+
 test("settings sync merges concurrent edits from two clients and resets to defaults", async (t) => {
   const host = createSettingsHost(t);
   const desktop = host.client();
   const laptop = host.client();
 
-  desktop.update({ agentTabCloseAction: "archive" });
+  desktop.update({
+    agentTabCloseAction: "archive",
+    autoCorrectAgentTitles: false,
+  });
   laptop.update({
     terminalTabCloseAction: "kill",
     sidebarStatusBadges: "alerts",
@@ -173,6 +192,7 @@ test("settings sync merges concurrent edits from two clients and resets to defau
       desktop.values().agentTabCloseAction === "archive" &&
       desktop.values().terminalTabCloseAction === "kill" &&
       laptop.values().agentTabCloseAction === "archive" &&
+      !laptop.values().autoCorrectAgentTitles &&
       laptop.values().sidebarStatusBadges === "alerts",
   );
   assert.ok(host.conflicts() >= 1);
@@ -182,6 +202,7 @@ test("settings sync merges concurrent edits from two clients and resets to defau
     () =>
       laptop.values().agentTabCloseAction === "remove" &&
       laptop.values().terminalTabCloseAction === "remove" &&
+      laptop.values().autoCorrectAgentTitles &&
       laptop.values().sidebarStatusBadges === "all",
   );
 });

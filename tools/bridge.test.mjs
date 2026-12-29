@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import {
   nativeExports,
   readNativeExport,
+  resolveBridgeInfo,
   resolveNativeModules,
 } from "../plugin/shared/bridge.ts";
 import { readBridgeInfo } from "../plugin/server/bridge.ts";
@@ -105,6 +106,16 @@ test("v0.20 resolves the host action hooks without the legacy dispatcher", () =>
   assert.equal(ids.useActionScope, ids.useActionHandler);
 });
 
+test("the action prefix follows the client bundle even for a daemon fallback", () => {
+  for (const prefix of ["paseo/workspace.", "paseo.workspace."]) {
+    const info = resolveBridgeInfo(
+      "index.js",
+      '"' + prefix + 'tab.menu.open"' + bundle(),
+    );
+    assert.equal(info.workspaceActionPrefix, prefix);
+  }
+});
+
 test("Deck resolves its full bridge against the installed Paseo bundle", async () => {
   const base =
     process.env.PASEO_DECK_APP_DIST ??
@@ -113,7 +124,35 @@ test("Deck resolves its full bridge against the installed Paseo bundle", async (
   const path = html.match(
     /src="([^"]*\/_expo\/static\/js\/web\/index-[^"]+\.js)"/,
   )[1];
-  const ids = resolveNativeModules(await readFile(`${base}${path}`, "utf8"));
+  const source = await readFile(`${base}${path}`, "utf8");
+  const { moduleIds: ids, workspaceActionPrefix: prefix } = resolveBridgeInfo(
+    path,
+    source,
+  );
+  for (const action of [
+    "tab.menu.open",
+    "tab.close-current",
+    "tab.next",
+    "tab.previous",
+    "tab.navigate.index",
+    "tab.target.agent",
+    "terminal.new",
+    "pane.split.right",
+    "pane.split.down",
+  ])
+    assert.ok(source.includes('"' + prefix + action + '"'), prefix + action);
+  if (source.includes(".buildWorkspacePaneContentModel=")) {
+    assert.ok(Number.isInteger(ids.DiffDocumentWorkspaceCacheProvider));
+  } else {
+    for (const name of [
+      "PaneProvider",
+      "PaneFocusProvider",
+      "usePaneTabState",
+      "createScriptOperations",
+    ])
+      assert.ok(Number.isInteger(ids[name]), name);
+    assert.ok(source.includes(".useTabPanelRevision="));
+  }
   for (const name of [...nativeExports, "queryClient", "pluginButtonStore"])
     assert.ok(Number.isInteger(ids[name]), `${name} is available`);
   for (const name of [
@@ -125,10 +164,10 @@ test("Deck resolves its full bridge against the installed Paseo bundle", async (
     assert.ok(Number.isInteger(ids[name]), `${name} is available in v0.22`);
 });
 
-test("readBridgeInfo resolves PluginTile from the installed Paseo settings bundle", async () => {
+test("readBridgeInfo resolves PluginTile from the installed Paseo chunks", async () => {
   const info = await readBridgeInfo();
   assert.ok(
     Number.isInteger(info.moduleIds.PluginTile),
-    "PluginTile module ID is resolved from settings-screen chunk",
+    "PluginTile module ID is resolved from settings or shared chunk",
   );
 });

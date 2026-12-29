@@ -11,7 +11,6 @@ export const nativeExports = [
   "ensurePanelsRegistered",
   "WorkspaceComposerEditingSessionsProvider",
   "ComposerEditingSessionsProvider",
-  "DiffDocumentWorkspaceCacheProvider",
   "AssistantFileLinkResolverProvider",
   "useHostRuntimeClient",
   "useWorkspaceDirectory",
@@ -66,6 +65,12 @@ export const nativeExports = [
 ] as const;
 // These optional host capabilities are not needed by every supported build.
 export const optionalNativeExports = [
+  // Since 0.23 the workspace model owns diffDocuments and pane commands.
+  "DiffDocumentWorkspaceCacheProvider",
+  "PaneProvider",
+  "PaneFocusProvider",
+  "usePaneTabState",
+  "createScriptOperations",
   "useActionScope",
   "useActionHandler",
   "useShortcutKeys",
@@ -150,11 +155,35 @@ export function resolveNativeModules(source: string): Record<string, number> {
     }),
   ]);
 }
+
+export function resolveBridgeInfo(bundleName: string, source: string) {
+  return {
+    bundleName,
+    moduleIds: resolveNativeModules(source),
+    // Action IDs changed independently of the plugin SDK. Check the action
+    // declared by the client, including when the daemon reads its bundle.
+    workspaceActionPrefix: source.includes('"paseo.workspace.tab.menu.open"')
+      ? ("paseo.workspace." as const)
+      : ("paseo/workspace." as const),
+  };
+}
+
 export function extractSettingsBundlePaths(indexSource: string): string[] {
   const matches = indexSource.match(
-    /\/_expo\/static\/js\/web\/settings-screen-[^"'?#\s\\]+\.js/g,
+    /\/_expo\/static\/js\/web\/(?:settings-screen|__common)-[\w-]+\.js/g,
   );
   return matches ? [...new Set(matches)] : [];
+}
+
+// The plugins screens also reference the tile. Only patch the module that
+// actually exports both components, regardless of which chunk contains it.
+export function findPluginTileModule(source: string): number | undefined {
+  try {
+    const id = findMetroModule(source, "PluginTile");
+    if (findMetroModule(source, "PluginRow") === id) return id;
+  } catch {
+    // The listing is optional.
+  }
 }
 
 export const bridgeInfoRpc = defineRpc({
@@ -163,5 +192,8 @@ export const bridgeInfoRpc = defineRpc({
   output: z.object({
     bundleName: z.string(),
     moduleIds: z.record(z.string(), z.number().int()),
+    workspaceActionPrefix: z
+      .enum(["paseo.workspace.", "paseo/workspace."])
+      .optional(),
   }),
 });

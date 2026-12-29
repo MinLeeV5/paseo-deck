@@ -41,4 +41,5 @@ export function registerDeckBoard(server: PluginServerContext) {
         );
     });
   }
+  return readBoard;
 }

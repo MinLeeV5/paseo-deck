@@ -30,7 +30,7 @@ import {
   nativeExports,
   optionalNativeExports,
   readNativeExport,
-  resolveNativeModules,
+  resolveBridgeInfo,
 } from "../shared/bridge";
 import {
   installPluginListIconPatch,
@@ -125,7 +125,10 @@ interface CursorSheet {
 declare function fetch(
   url: string,
 ): Promise<{ ok: boolean; text(): Promise<string> }>;
-type BridgeInfo = { bundleName: string; moduleIds: Record<string, number> };
+type BridgeInfo = Pick<
+  NativeBridge,
+  "bundleName" | "moduleIds" | "workspaceActionPrefix"
+>;
 let bridgePromise: Promise<NativeBridge> | undefined;
 let disposeMobileSheetLayout: (() => void) | undefined;
 let composerPatch:
@@ -224,7 +227,7 @@ export async function loadNativeBridge(
     }
     const info =
       source !== undefined
-        ? { bundleName, moduleIds: resolveNativeModules(source) }
+        ? resolveBridgeInfo(bundleName, source)
         : await fallback();
     if (info.bundleName !== bundleName)
       throw new Error("客户端与本机原生桥接构建不匹配，已停止加载。");
@@ -268,8 +271,20 @@ export async function loadNativeBridge(
     )
       throw new Error("原生扩展按钮入口已变化，已停止加载。");
     const pane = window.__r(info.moduleIds.WorkspacePaneContent);
-    if (typeof pane.buildWorkspacePaneContentModel !== "function")
-      throw new Error("原生面板构建入口已变化。");
+    const buildContent =
+      typeof pane.buildWorkspacePaneContentModel === "function"
+        ? pane.buildWorkspacePaneContentModel
+        : undefined;
+    // Older clients pass a content model and obtain the diff cache from a
+    // provider. In 0.23 the pane reads both from the workspace screen model.
+    const supportsPane = buildContent
+      ? exports.DiffDocumentWorkspaceCacheProvider
+      : typeof pane.useTabPanelRevision === "function" &&
+        exports.WorkspaceProvider &&
+        exports.WorkspaceScreenModelProvider &&
+        exports.createWorkspaceHostPort &&
+        exports.createWorkspaceScreenModel;
+    if (!supportsPane) throw new Error("原生面板构建入口已变化。");
     const getPanel = exports.getPanelRegistration as (kind: string) => unknown;
     // Both Deck and retained workspace panes render this native export. Keep
     // their editors in sync through the existing draft source, without writing
@@ -300,7 +315,7 @@ export async function loadNativeBridge(
       queryClient,
       pluginButtonStore,
       supportsMobileSheetLayout: !!disposeMobileSheetLayout,
-      buildWorkspacePaneContentModel: pane.buildWorkspacePaneContentModel,
+      buildWorkspacePaneContentModel: buildContent,
       hasPanel: (kind: string) => Boolean(getPanel(kind)),
     } as unknown as NativeBridge;
   })().catch((error) => {

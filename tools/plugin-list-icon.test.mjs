@@ -303,6 +303,59 @@ test("channel 2 patches preloaded module via fetched settings bundle and pulses 
   );
 });
 
+test("0.23 preloaded shared chunk supplies the plugin tile without a settings reference", async () => {
+  const runtime = createMetroHarness();
+  registerPluginTileModule(runtime, 6809, [], []);
+  const exports = runtime.__r(6809);
+  const root = "https://local.test/_expo/static/js/web/";
+  const common = root + "__common-hash.js";
+  const dispose = installPluginListIconPatch({
+    runtime,
+    render,
+    getScriptUrls: () => [root + "index-build.js", common],
+    fetchSource: async (url) =>
+      url === common
+        ? "\n__d(function(g,r,i,a,m,e,d){e.PluginTile=1;e.PluginRow=1;},6809,[]);"
+        : "index",
+    scheduleFrame: () => 0,
+    cancelFrame() {},
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(
+    exports.PluginTile({ name: DECK_PLUGIN_NAME }).props.icon,
+    deckIconUri,
+  );
+  dispose();
+  assert.equal(
+    exports.PluginTile({ name: DECK_PLUGIN_NAME }).props.icon,
+    undefined,
+  );
+});
+
+test("the daemon cannot supply plugin tile IDs for a different client bundle", async () => {
+  const runtime = createMetroHarness();
+  registerPluginTileModule(runtime, 100, [], []);
+  const exports = runtime.__r(100);
+  const original = exports.PluginTile;
+  const dispose = installPluginListIconPatch({
+    runtime,
+    render,
+    getScriptUrls: () => [
+      "file:///app/_expo/static/js/web/index-client.js?v=1",
+    ],
+    fetchSource: async () => undefined,
+    readFallbackInfo: async () => ({
+      bundleName: "index-daemon.js",
+      moduleIds: { PluginTile: 100 },
+    }),
+    scheduleFrame: () => 0,
+    cancelFrame() {},
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(exports.PluginTile, original);
+  dispose();
+});
+
 test("channel 2 uses fallback info when fetch fails and stays silent if module is not yet loaded", async () => {
   const runtime = createMetroHarness();
   const tileCalls = [];

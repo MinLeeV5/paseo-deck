@@ -4,6 +4,7 @@ import {
   memo,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -38,6 +39,10 @@ import {
   type EditorMenuProps,
 } from "./official-menus";
 import type { PaneMenuAction } from "./resource-picker";
+import { createDeckScriptOperations } from "./script-operations";
+
+const noSubscription = () => () => {};
+const noSnapshot = () => undefined;
 
 const actionWorkspaceFields = (workspace: PaseoWorkspace) => ({
   id: workspace.id,
@@ -148,6 +153,43 @@ function Actions({
         .map((terminal) => terminal.id),
     [directory?.terminals, pane?.workspaceId],
   );
+  // Keep restarts and pending state alive while the More menu is closed.
+  // Each operation belongs to the tab that started it, even after focus moves.
+  const toast = useToast();
+  const callbacks = useRef({ onOpen, toast });
+  callbacks.current = { onOpen, toast };
+  const tabId = pane?.id;
+  const workspaceId = pane?.workspaceId;
+  const operations = useMemo(
+    () =>
+      tabId && workspaceId
+        ? createDeckScriptOperations(
+            bridge,
+            host.id,
+            workspaceId,
+            (terminalId) =>
+              callbacks.current.onOpen(tabId, { kind: "terminal", terminalId }),
+            (message) => callbacks.current.toast.error(message),
+          )
+        : undefined,
+    [bridge, host.id, workspaceId, tabId],
+  );
+  useEffect(() => () => operations?.dispose(), [operations]);
+  useEffect(() => {
+    if (!operations || !workspace) return;
+    return operations.observe({
+      scripts: workspace.scripts,
+      terminals: {
+        directory: workspace.workspaceDirectory ?? workspace.projectRootPath,
+        liveIds: terminalIds,
+        listedAt: Date.now(),
+      },
+    });
+  }, [operations, workspace, terminalIds]);
+  const operationsState = useSyncExternalStore(
+    operations?.subscribe ?? noSubscription,
+    operations?.getSnapshot ?? noSnapshot,
+  );
   const scriptProps = useMemo(
     () =>
       workspace && pane
@@ -155,6 +197,8 @@ function Actions({
             serverId: pane.serverId,
             workspaceId: pane.workspaceId,
             scripts: workspace.scripts,
+            operations,
+            operationsState,
             liveTerminalIds: terminalIds,
             hideLabels: true,
             onScriptTerminalStarted: (terminalId: string) =>
@@ -173,7 +217,7 @@ function Actions({
               : {}),
           }
         : null,
-    [workspace, pane, terminalIds, bridge, onOpen],
+    [workspace, pane, terminalIds, bridge, onOpen, operations, operationsState],
   );
   const activeFile = useMemo(
     () =>

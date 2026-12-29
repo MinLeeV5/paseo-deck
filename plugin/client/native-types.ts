@@ -6,11 +6,14 @@ import type { TabMenuBridge } from "./tab-menu-types";
 import type { Directory } from "./directory";
 import type { ForkNavigationBridge } from "./fork-navigation";
 import type { BrowserTabSources } from "./browser-tabs";
+import type { WorkspaceHostPort, WorkspaceModel } from "./native-workspace";
+import type { CreateScriptOperations } from "./script-operations";
 
 export type NativeStatusBucket =
   | "needs_input"
   | "failed"
   | "running"
+  | "waiting"
   | "attention"
   | "done";
 
@@ -26,6 +29,20 @@ export interface NativeFileEntry {
   name: string;
   path: string;
   kind: "file" | "directory";
+}
+
+// Paseo's workspace file-open types (`@/workspace/file-open` and
+// `@/assistant-file-links/parse`). The pane-context callback receives a
+// `{ location, disposition }` request, while AssistantFileLinkResolverProvider
+// calls `(target, disposition)` with two arguments.
+export type OpenFileDisposition = "main" | "preferred" | "side";
+export interface WorkspaceFileLocation {
+  path: string;
+  lineStart?: number;
+  lineEnd?: number;
+}
+export interface InlinePathTarget extends WorkspaceFileLocation {
+  raw: string;
 }
 
 // Paseo 0.22 passes a compact workspace reference through native pane
@@ -64,11 +81,25 @@ export interface NativePaneInput {
   onRetargetCurrentTab(target: Target): void;
   onSetCurrentTabState(state: Pane["state"]): void;
   onOpenWorkspaceFile(request: {
-    location: { path: string; lineStart?: number; lineEnd?: number };
-    disposition: string;
+    location: WorkspaceFileLocation;
+    disposition: OpenFileDisposition;
   }): void;
   onOpenImportSheet(): void;
 }
+type PaneFocus = {
+  isWorkspaceFocused: boolean;
+  isPaneFocused: boolean;
+  onFocusPane(): void;
+};
+type PaneContent =
+  | { content: unknown }
+  | {
+      tab: NativePaneInput["tab"];
+      paneId: string;
+      host: "main" | "explorer";
+      panelRevision: number;
+      onCloseCurrentTab(): void;
+    };
 export interface ProjectIconTarget {
   projectViewKey: string;
   serverId: string;
@@ -126,6 +157,7 @@ export interface NativeBridge
   queryClient: QueryClient;
   bundleName: string;
   moduleIds: Record<string, number>;
+  workspaceActionPrefix?: "paseo.workspace." | "paseo/workspace.";
   SheetPaneHostProvider?: ComponentType<{
     value: unknown;
     children?: ReactNode;
@@ -140,9 +172,13 @@ export interface NativeBridge
   }>;
   createWorkspaceScreenModel?: (
     workspace: NativeWorkspaceRef,
-    hostPort: unknown,
-  ) => { dispose?(): void } & Record<string, unknown>;
-  createWorkspaceHostPort?: (options: { onUserAction(): void }) => unknown;
+    hostPort: WorkspaceHostPort,
+  ) => WorkspaceModel;
+  createWorkspaceHostPort?: (options: {
+    onUserAction(): void;
+    reportScriptFailure?(message: string): void;
+  }) => WorkspaceHostPort;
+  createScriptOperations?: CreateScriptOperations;
   WorkspaceComposerEditingSessionsProvider: ComponentType<{
     workspaceKey: string;
     tabIds: readonly string[];
@@ -159,7 +195,7 @@ export interface NativeBridge
     workspaceKey: string;
     children?: ReactNode;
   }>;
-  DiffDocumentWorkspaceCacheProvider: ComponentType<{ children?: ReactNode }>;
+  DiffDocumentWorkspaceCacheProvider?: ComponentType<{ children?: ReactNode }>;
   AssistantFileLinkResolverProvider: ComponentType<{
     client: unknown;
     serverId: string;
@@ -168,11 +204,11 @@ export interface NativeBridge
     workspaceRoot?: string;
     onOpenBrowserUrl?(url: string): void;
     toast?: unknown;
-    onOpenWorkspaceFile(request: {
-      path: string;
-      lineStart?: number;
-      lineEnd?: number;
-    }): void;
+    // Paseo calls this with two arguments, not a single request object.
+    onOpenWorkspaceFile(
+      target: InlinePathTarget,
+      disposition: OpenFileDisposition,
+    ): void;
     children?: ReactNode;
   }>;
   useHostRuntimeClient(serverId: string): unknown;
@@ -249,13 +285,20 @@ export interface NativeBridge
     active: boolean;
     children?: ReactNode;
   }>;
-  WorkspacePaneContent: ComponentType<{
-    content: unknown;
-    isWorkspaceFocused: boolean;
-    isPaneFocused: boolean;
-    onFocusPane(): void;
+  WorkspacePaneContent: ComponentType<PaneFocus & PaneContent>;
+  PaneProvider?: ComponentType<{
+    value: unknown;
+    target: Target;
+    state?: Pane["state"];
+    panelRevision: number;
+    children?: ReactNode;
   }>;
-  buildWorkspacePaneContentModel(input: NativePaneInput): unknown;
+  PaneFocusProvider?: ComponentType<{
+    value: unknown;
+    children?: ReactNode;
+  }>;
+  usePaneTabState?(): Pane["state"];
+  buildWorkspacePaneContentModel?(input: NativePaneInput): unknown;
   hasPanel(kind: string): boolean;
   openUrlInWorkspaceBrowser?(input: {
     serverId: string;

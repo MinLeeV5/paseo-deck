@@ -493,6 +493,18 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
         "deck-settings-section-appearance",
         <>
           {renderSwitch({
+            testID: "deck-setting-auto-correct-agent-titles",
+            label: "根据会话自动修正 Agent 标题",
+            hint:
+              status.status === "local"
+                ? "需要支持插件设置的 Paseo 主机（0.21+）。"
+                : "默认开启。每轮对话成功完成后，Deck 会额外调用 Paseo 的元数据生成模型，根据近期消息更新原会话标题。手动改名后停止。需 Paseo 0.21+。",
+            disabled: status.status === "local",
+            value: status.status !== "local" && settings.autoCorrectAgentTitles,
+            onValueChange: (autoCorrectAgentTitles) =>
+              update({ autoCorrectAgentTitles }),
+          })}
+          {renderSwitch({
             testID: "deck-setting-auto-title",
             label: "未命名 Workspace 自动同步首个 Agent 标题",
             hint: "关闭后不再自动改写未命名 Workspace 的标题，保留原始分支名或默认名称。",

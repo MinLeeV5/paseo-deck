@@ -80,6 +80,17 @@ export const watchDeckBoard =
       })
     : undefined;
 
+// An independent layout stays on the device. Only register its Agent IDs
+// for as long as the client is connected and auto-correction is enabled.
+export const watchLocalAgentTitles =
+  typeof defineSubscription === "function"
+    ? defineSubscription({
+        name: "board.local-agent-titles",
+        input: z.object({ agentIds: z.array(z.string().min(1)) }),
+        event: z.null(),
+      })
+    : undefined;
+
 export function paneFromMobileCard(
   card: MobileCard,
   hostId: string,

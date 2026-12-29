@@ -29,4 +29,5 @@ export function registerDeckSettings(server: PluginServerContext) {
         );
     });
   }
+  return readPreferences;
 }
