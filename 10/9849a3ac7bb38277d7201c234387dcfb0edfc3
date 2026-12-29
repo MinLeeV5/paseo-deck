@@ -1,0 +1,33 @@
+README.md
+  bfc7536ae1a1ba5b 214
+README.zh-CN.md
+  bfc7536ae1a1ba5b 220
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "109849a3ac7bb38277d7201c234387dcfb0edfc3",
+  "prompts": {
+    "bfc7536ae1a1ba5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c1f6-6274-72a0-a96d-b50d63e042de",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 23,
+      "total_deletions": 9,
+      "accepted_lines": 23,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/03e7fea26926b8de45671d378213420613282d2731c0ccfbe503e1d9ff569780",
+      "token_usage": {
+        "input_tokens": 367713,
+        "output_tokens": 59003,
+        "cache_read_tokens": 23943624,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
