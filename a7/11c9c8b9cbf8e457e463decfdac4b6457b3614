@@ -1,0 +1,87 @@
+plugin/server/mobile-resources.ts
+  ebb90e54855adcb4 9,34-66
+plugin/client/mobile/menu-row.tsx
+  ebb90e54855adcb4 1-89
+plugin/client/split-menu.ts
+  ebb90e54855adcb4 1-142
+plugin/client/mobile/workspace-menu.tsx
+  ebb90e54855adcb4 1-493
+plugin/client/mobile/agent-creator.tsx
+  ebb90e54855adcb4 1-388
+plugin/client/board.tsx
+  ebb90e54855adcb4 80-85,96,1706-1707,2001-2005,2008,2011-2015,2017,2022-2023,2028,2030,2033-2047,2050
+README.zh-CN.md
+  ebb90e54855adcb4 103,105-117,121
+plugin/client/mobile/agent-focus.tsx
+  ebb90e54855adcb4 59,67,130-154,157-167,171
+design/mobile-deck-home.html
+  ebb90e54855adcb4 1-2747
+tools/mobile-new-agent.test.mjs
+  ebb90e54855adcb4 1-159
+plugin/client/mobile/new-agent.ts
+  ebb90e54855adcb4 1-74
+plugin/client/mobile/home.tsx
+  ebb90e54855adcb4 1-693
+plugin/client/mobile/home-controls.tsx
+  ebb90e54855adcb4 1-458
+tools/mobile-home.test.mjs
+  ebb90e54855adcb4 1-205
+plugin/server/host-daemon.ts
+  ebb90e54855adcb4 8-15
+plugin/client/mobile/screen.tsx
+  ebb90e54855adcb4 11,21-23,69-88,90-94,96-102,119,121-127,147-150,156,167-177,185,191-214,297-299,305-308,313,317-319,330-333,336-348,350-355,360,365-372,374-381,387-389,478-492,494-516,518-598,601-629,631-695,697-699,701,703-710,713-717,719-723,725-779,781-791,793-845,847-857,859-862,866-877,879-887,891,895-897,964-969,981,1123,1126,1129-1130,1174-1178
+plugin/client/mobile/picker.tsx
+  ebb90e54855adcb4 22-23,25,31,142-147,158-163,166-167,179-190,335,342,363,387-391,395-406,414-422,471,474,477-481,635-664
+plugin/client/mobile/more.tsx
+  ebb90e54855adcb4 1-631
+plugin/client/mobile/home-model.ts
+  ebb90e54855adcb4 1-154
+plugin/client/official-menus.tsx
+  ebb90e54855adcb4 184-187,235-246
+plugin/client/mobile/data.ts
+  ebb90e54855adcb4 6,37-78
+plugin/client/workspace-actions.tsx
+  ebb90e54855adcb4 564
+tools/split-menu.test.mjs
+  ebb90e54855adcb4 1-167
+plugin/client/settings-screen.tsx
+  ebb90e54855adcb4 114,121,134-135,137,142,200,206,224-226,373-375,387-389
+README.md
+  ebb90e54855adcb4 103,105-117,121
+plugin/OVERVIEW.zh-CN.md
+  ebb90e54855adcb4 52-60
+plugin/OVERVIEW.md
+  ebb90e54855adcb4 52-60
+plugin/shared/mobile-deck.ts
+  ebb90e54855adcb4 168-177
+plugin/client/mobile/ui.tsx
+  ebb90e54855adcb4 4,99,138,140-151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "a711c9c8b9cbf8e457e463decfdac4b6457b3614",
+  "prompts": {
+    "ebb90e54855adcb4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c22d-d62e-7a80-ab8c-6d6df0becc68",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 28764,
+      "total_deletions": 1512,
+      "accepted_lines": 27978,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/21e24466411f337c813155ca28d50d9dace18c548ce5f4f2de49c8be4651b75a",
+      "token_usage": {
+        "input_tokens": 833744,
+        "output_tokens": 153159,
+        "cache_read_tokens": 67274741,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
