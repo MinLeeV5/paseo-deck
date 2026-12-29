@@ -1,0 +1,61 @@
+plugin/client/mobile/data.ts
+  7c667d1d9f02e43d 5,7,11-39,46,104-107,123,128,139-161,163-171
+README.zh-CN.md
+  7c667d1d9f02e43d 105-107
+design/mobile-agent-focus.html
+  7c667d1d9f02e43d 1-2785
+plugin/client/mobile/agent-focus.tsx
+  7c667d1d9f02e43d 1-249
+plugin/client/mobile/picker.tsx
+  7c667d1d9f02e43d 17-23,57,67,94,269-276,308,313-323,405-408,418
+README.md
+  7c667d1d9f02e43d 105-107
+plugin/client/mobile/screen.tsx
+  7c667d1d9f02e43d 2,27,40,45,50,60-61,78,87-92,96-97,109,155,164-167,178-181,184,187-204,206,211,217-223,236,242-244,251-252,257-284,292-293,297,302-306,369-393,395-413,437,514-517,557-558,565,568,572,581,585,594-596,647-653,656,660-793,795-819,968,977-1032,1055-1060,1075,1094,1135
+plugin/client/mobile/agent-navigation.ts
+  7c667d1d9f02e43d 1-40
+plugin/client/agent-picker.ts
+  7c667d1d9f02e43d 173
+plugin/client/mobile/ui.tsx
+  7c667d1d9f02e43d 309,311
+plugin/OVERVIEW.zh-CN.md
+  7c667d1d9f02e43d 54
+plugin/OVERVIEW.md
+  7c667d1d9f02e43d 54
+tools/mobile-agent-navigation.test.mjs
+  7c667d1d9f02e43d 1-59
+tools/mobile-resource-icon.test.mjs
+  7c667d1d9f02e43d 1-93
+plugin/client/mobile/panels.tsx
+  7c667d1d9f02e43d 46,66,75,91-92,96-106
+plugin/client/mobile/resource-icon.tsx
+  7c667d1d9f02e43d 1-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "ab7748ec4b5d8bd589773304ef7534158e8dae38",
+  "prompts": {
+    "7c667d1d9f02e43d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c1fd-5914-7633-b0e2-ae8e15cc8357",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 3876,
+      "total_deletions": 198,
+      "accepted_lines": 3876,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/e14cbcb3bd63e5b2577000f10967ba2208084f5745947a8afb8446f6194464ec",
+      "token_usage": {
+        "input_tokens": 438112,
+        "output_tokens": 99852,
+        "cache_read_tokens": 41870008,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
