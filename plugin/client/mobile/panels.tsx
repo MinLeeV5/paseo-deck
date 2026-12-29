@@ -23,6 +23,8 @@ import {
   type MobileFileContents,
 } from "../../shared/mobile-deck";
 import { bridgeInfoRpc } from "../../shared/bridge";
+import { isPreviewablePath } from "../../shared/file-preview";
+import { OpenFileInBrowser } from "../file-preview";
 import type { Pane, Target } from "../../shared/model";
 import { NativePane } from "../native-pane";
 import type { NativeBridge } from "../native-types";
@@ -402,14 +404,28 @@ export function MobileFile({
     }
   }
 
-  if (text === undefined)
+  // Text editing has a smaller size limit and cannot decode binary files.
+  const preview = isPreviewablePath(path) && (
+    <OpenFileInBrowser theme={theme} workspaceId={workspaceId} path={path} />
+  );
+  if (text === undefined) {
+    const previewOnly =
+      preview && file.isError && /too large|1 MB/i.test(file.error.message);
     return (
-      <MobileMessage
-        theme={theme}
-        error={file.isError}
-        text={file.error?.message ?? "正在读取文件…"}
-      />
+      <View style={s.pageInset}>
+        <MobileMessage
+          theme={theme}
+          error={file.isError && !previewOnly}
+          text={
+            previewOnly
+              ? "此文件超出文本编辑范围，可在同一局域网内用浏览器预览。"
+              : (file.error?.message ?? "正在读取文件…")
+          }
+        />
+        {preview}
+      </View>
     );
+  }
   return (
     <View style={s.fill}>
       {message && (
@@ -524,6 +540,7 @@ export function MobileFile({
             <Text style={[s.caption, { color: colors.foregroundMuted }]}>
               {draft ? "未保存" : "原文件"}
             </Text>
+            {preview}
             <MobileAction
               theme={theme}
               label="编辑文件"

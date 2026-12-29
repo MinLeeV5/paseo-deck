@@ -16,7 +16,12 @@ import {
   Text,
   View,
 } from "react-native";
-import { mobileCardKey, type MobileCard } from "../../shared/mobile-deck";
+import { OpenFileInBrowser } from "../file-preview";
+import {
+  mobileCardKind,
+  mobileCardKey,
+  type MobileCard,
+} from "../../shared/mobile-deck";
 import { paneFromMobileCard } from "../../shared/board-sync";
 import { boardGeometry } from "../../shared/layout";
 import {
@@ -138,7 +143,8 @@ function MobileHostDeck({
     const data = group.tabIds
       .map((id) => items.get(id)!)
       .filter(
-        ({ card }) => category === "all" || card?.target.kind === category,
+        ({ card }) =>
+          category === "all" || (card && mobileCardKind(card) === category),
       );
     return data.length || (category === "all" && board.groups.length > 1)
       ? [
@@ -284,7 +290,7 @@ function MobileHostDeck({
     }
     if (
       category !== "all" &&
-      selected.some(({ target }) => target.kind !== category)
+      selected.some((card) => mobileCardKind(card) !== category)
     )
       setCategory("all");
     toast.show("已添加到 Deck");
@@ -833,16 +839,29 @@ function MobileHostDeck({
                 }
               />
             )}
-            {activeCard.target.kind === "file" && (
-              <MobileFile
-                path={activeCard.target.path}
-                workspaceId={activeCard.workspaceId}
-                hostId={host.id}
-                theme={theme}
-                draft={fileDrafts[activeKey]}
-                onChangeDraft={updateFileDraft}
-              />
-            )}
+            {activeCard.target.kind === "file" &&
+              (activeCard.target.preview ? (
+                <View style={s.pageInset}>
+                  <MobileMessage
+                    theme={theme}
+                    text="请在与 Paseo 主机相同的局域网内打开预览。"
+                  />
+                  <OpenFileInBrowser
+                    theme={theme}
+                    path={activeCard.target.path}
+                    workspaceId={activeCard.workspaceId}
+                  />
+                </View>
+              ) : (
+                <MobileFile
+                  path={activeCard.target.path}
+                  workspaceId={activeCard.workspaceId}
+                  hostId={host.id}
+                  theme={theme}
+                  draft={fileDrafts[activeKey]}
+                  onChangeDraft={updateFileDraft}
+                />
+              ))}
             {activeCard.target.kind === "browser" && (
               <MobileBrowser url={activeCard.target.url} theme={theme} />
             )}
@@ -1119,7 +1138,7 @@ function ResourceCard({
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
       accessibilityLabel={`打开 ${card.title}，${card.projectName} / ${card.workspaceName}${status ? `，${status}` : ""}`}
-      testID={`mobile-card-${card.target.kind}`}
+      testID={`mobile-card-${mobileCardKind(card)}`}
       onPress={onPress}
       style={({ pressed }) => [
         s.tile,

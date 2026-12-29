@@ -205,6 +205,7 @@ export const TabStrip = memo(function TabStrip({
                 theme={theme}
                 compact={compact}
                 deckSettings={deckSettings}
+                onOpen={onOpen}
                 onSelect={onSelect}
                 onRunningChange={onRunningChange}
                 onClose={onClose}
@@ -261,6 +262,7 @@ export const TabStrip = memo(function TabStrip({
   );
 });
 type TabProps = {
+  onOpen(tabId: string, target: Target): void;
   pane: Pane;
   nativeTabId: string;
   index: number;
@@ -366,6 +368,7 @@ const TabButton = memo(function TabButton({
   statusBucket = null,
   providerIcon: ProviderIcon,
   modified = false,
+  onOpen,
   selected,
   bridge,
   theme,
@@ -412,6 +415,7 @@ const TabButton = memo(function TabButton({
   );
   return (
     <TabContextMenu
+      onOpen={onOpen}
       pane={pane}
       nativeTabId={nativeTabId}
       title={title}
@@ -559,7 +563,11 @@ const TabButton = memo(function TabButton({
               style={{ width: 16, height: 16, flexShrink: 0 }}
             >
               <Icon
-                name={targetIcons[pane.target.kind]}
+                name={
+                  pane.target.kind === "file" && pane.target.preview
+                    ? "Globe"
+                    : targetIcons[pane.target.kind]
+                }
                 size={13}
                 color={colors.foregroundMuted}
               />

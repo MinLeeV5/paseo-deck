@@ -10,7 +10,7 @@ type ResourceIdentity = {
   projectName: string;
   revision?: string | null;
   workspaceName: string;
-  target?: { kind: keyof typeof targetIcons };
+  target?: { kind: keyof typeof targetIcons; preview?: boolean };
   detail?: string;
   activity?: CardDetails["activity"];
 };
@@ -30,7 +30,8 @@ export function MobileResourceIcon({
   const { workspaceName, detail, target, activity } = resource;
   const statusBucket =
     activity?.status ?? (activity?.group === "background" ? "waiting" : null);
-  const kind = target?.kind;
+  const kind =
+    target?.kind === "file" && target.preview ? "browser" : target?.kind;
   const icon =
     kind === "agent"
       ? detail && providerIconFor(detail)

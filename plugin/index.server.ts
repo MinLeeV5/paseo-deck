@@ -4,6 +4,7 @@ import { readBridgeInfo } from "./server/bridge";
 import { registerMobileResources } from "./server/mobile-resources";
 import { registerDeckBoard } from "./server/board-sync";
 import { registerDeckSettings } from "./server/settings";
+import { installFilePreviewServer } from "./server/file-preview";
 import { bridgeInfoRpc } from "./shared/bridge";
 
 export default function contribute(server: PluginServerContext) {
@@ -11,5 +12,14 @@ export default function contribute(server: PluginServerContext) {
   const readBoard = registerDeckBoard(server);
   const readPreferences = registerDeckSettings(server);
   registerMobileResources(server);
-  return registerAgentAutoTitles(server, readPreferences, readBoard);
+  const stopFilePreview = installFilePreviewServer(server);
+  const stopAgentTitles = registerAgentAutoTitles(
+    server,
+    readPreferences,
+    readBoard,
+  );
+  return () => {
+    stopAgentTitles();
+    stopFilePreview();
+  };
 }

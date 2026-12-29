@@ -4,7 +4,8 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Text, type PressableProps } from "react-native";
 import { mobilePageUrl } from "../shared/mobile-deck";
-import type { Pane, RelatedTabs } from "../shared/model";
+import type { Pane, RelatedTabs, Target } from "../shared/model";
+import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
 import type { DeckPreferences } from "../shared/settings";
 import {
   editBoard,
@@ -27,10 +28,12 @@ const icons = {
   archive: "Archive",
   "circle-stop": "CircleStop",
   smartphone: "Smartphone",
+  globe: "Globe",
   x: "X",
 } as const;
 
 export function TabContextMenu({
+  onOpen,
   pane,
   nativeTabId,
   title,
@@ -49,6 +52,7 @@ export function TabContextMenu({
   onResourceChanged,
   children,
 }: {
+  onOpen(tabId: string, target: Target): void;
   pane: Pane;
   nativeTabId: string;
   title: string;
@@ -174,6 +178,28 @@ export function TabContextMenu({
           }));
           toast.show("网页链接已加入共享 Deck。", { variant: "success" });
         }),
+    });
+  }
+  if (
+    pane.target.kind === "file" &&
+    !pane.target.preview &&
+    isPreviewablePath(pane.target.path)
+  ) {
+    const path = previewRelativePath(
+      pane.target.path,
+      directory?.workspaces.find(({ id }) => id === pane.workspaceId)
+        ?.workspaceDirectory,
+    );
+    entries.push({
+      kind: "item",
+      key: "open-html-in-browser",
+      label: "在浏览器中打开",
+      icon: "globe",
+      testID: `${testID}-open-html-in-browser`,
+      onSelect: () => {
+        if (!path) return toast.error("此文件不在工作区目录内。");
+        onOpen(pane.id, { kind: "file", path, preview: true });
+      },
     });
   }
   entries.push({ kind: "separator", key: "archive-separator" });

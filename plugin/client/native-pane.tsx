@@ -14,6 +14,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { Pane, Target } from "../shared/model";
+import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
+import { FilePreview } from "./file-preview";
 import { shortcutDigit, type ShortcutEvent } from "../shared/shortcuts";
 import {
   createNativeWorkspaceRef,
@@ -284,7 +286,25 @@ export const NativePane = memo(function NativePane(props: NativePaneProps) {
         color={props.theme.colors.foreground}
         onClose={props.onClose}
       >
-        <NativePaneContent {...props} />
+        {props.pane.target.kind === "file" && props.pane.target.preview ? (
+          <FilePreview
+            bridge={props.bridge}
+            serverId={props.pane.serverId}
+            workspaceId={props.pane.workspaceId}
+            path={props.pane.target.path}
+            visible={props.visible}
+            theme={props.theme}
+          >
+            {(browserId) => (
+              <NativePaneContent
+                {...props}
+                pane={{ ...props.pane, target: { kind: "browser", browserId } }}
+              />
+            )}
+          </FilePreview>
+        ) : (
+          <NativePaneContent {...props} />
+        )}
       </PaneErrorBoundary>
     </QueryClientProvider>
   );
@@ -399,16 +419,30 @@ function NativePaneContent({
       disposition?: string,
     ) => {
       if (!location?.path) return;
-      const target: Target = {
-        kind: "file",
-        path: location.path,
-        ...(location.lineStart ? { lineStart: location.lineStart } : {}),
-        ...(location.lineEnd ? { lineEnd: location.lineEnd } : {}),
-      };
+      const previewPath =
+        pane.target.kind === "agent" &&
+        !location.lineStart &&
+        !location.lineEnd &&
+        bridge.getIsElectron?.() &&
+        bridge.hasPanel("browser") &&
+        isPreviewablePath(location.path) &&
+        previewRelativePath(location.path, workspaceRoot);
+      const target: Target = previewPath
+        ? {
+            kind: "file",
+            path: previewPath,
+            preview: true,
+          }
+        : {
+            kind: "file",
+            path: location.path,
+            ...(location.lineStart ? { lineStart: location.lineStart } : {}),
+            ...(location.lineEnd ? { lineEnd: location.lineEnd } : {}),
+          };
       if (disposition === "side") onOpenSide(target);
       else onOpen(target);
     },
-    [onOpen, onOpenSide],
+    [bridge, pane.target.kind, workspaceRoot, onOpen, onOpenSide],
   );
   const input = useMemo<NativePaneInput>(
     () => ({

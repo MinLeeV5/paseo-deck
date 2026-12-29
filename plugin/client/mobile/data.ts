@@ -1,8 +1,5 @@
-import {
-  type MobileCard,
-  type MobileTarget,
-  isWorkspaceRelativePath,
-} from "../../shared/mobile-deck.ts";
+import type { MobileCard, MobileTarget } from "../../shared/mobile-deck.ts";
+import { previewRelativePath as mobileFilePath } from "../../shared/file-preview.ts";
 import type { Pane } from "../../shared/model";
 import { pickerAgentActivity } from "../agent-picker.ts";
 import type { Directory } from "../directory";
@@ -56,18 +53,7 @@ export function activeWorkspaces(directory: Directory | undefined) {
   );
 }
 
-export function mobileFilePath(
-  path: string,
-  workspaceDirectory?: string | null,
-) {
-  const root = workspaceDirectory?.replace(/\\/g, "/").replace(/\/+$/, "");
-  const normalized = path.replace(/\\/g, "/");
-  const relative =
-    root && normalized.startsWith(`${root}/`)
-      ? normalized.slice(root.length + 1)
-      : normalized;
-  return isWorkspaceRelativePath(relative) ? relative : null;
-}
+export { mobileFilePath };
 
 export function cardForPane(
   pane: Pane,
@@ -88,7 +74,9 @@ export function cardForPane(
         workspace?.workspaceDirectory,
       );
       if (!path) return null;
-      target = { kind: "file", path };
+      target = pane.target.preview
+        ? { kind: "file", path, preview: true }
+        : { kind: "file", path };
       break;
     }
     case "web_link":
@@ -132,7 +120,7 @@ export function cardDetails(
     );
     title = terminal?.title || terminal?.name || title;
   } else if (target.kind === "file") {
-    detail = target.path;
+    detail = target.preview ? `预览 · ${target.path}` : target.path;
   } else {
     detail = target.url;
   }

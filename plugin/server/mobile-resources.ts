@@ -9,7 +9,7 @@ import {
   mobileProjectIconRpc,
   readMobileFileRpc,
   writeMobileFileRpc,
-} from "../shared/mobile-deck";
+} from "../shared/mobile-deck.ts";
 
 const maxFileBytes = 1024 * 1024;
 const supportedImages = new Set([
@@ -19,7 +19,7 @@ const supportedImages = new Set([
   "image/gif",
 ]);
 
-async function workspaceDirectory(
+export async function workspaceDirectory(
   { paseo }: PluginHandlerContext,
   workspaceId: string,
 ) {

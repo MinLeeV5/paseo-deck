@@ -31,7 +31,11 @@ const fileText = z.string().max(1024 * 1024);
 const mobileTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("agent"), agentId: identifier }),
   z.object({ kind: z.literal("terminal"), terminalId: identifier }),
-  z.object({ kind: z.literal("file"), path: workspacePath }),
+  z.object({
+    kind: z.literal("file"),
+    path: workspacePath,
+    preview: z.literal(true).optional(),
+  }),
   z.object({
     kind: z.literal("browser"),
     url: z.string().refine((url) => mobilePageUrl(url) === url),
@@ -86,6 +90,10 @@ export const writeMobileDeckRpc = defineRpc({
   ]),
 });
 
+export function mobileCardKind({ target }: MobileCard): MobileKind {
+  return target.kind === "file" && target.preview ? "browser" : target.kind;
+}
+
 export function mobileCardKey({ workspaceId, target }: MobileCard) {
   const identifier =
     target.kind === "agent"
@@ -93,7 +101,9 @@ export function mobileCardKey({ workspaceId, target }: MobileCard) {
       : target.kind === "terminal"
         ? target.terminalId
         : target.kind === "file"
-          ? target.path
+          ? target.preview
+            ? ["preview", target.path]
+            : target.path
           : target.url;
   return JSON.stringify([workspaceId, target.kind, identifier]);
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { legacyPreviewPath } from "./file-preview.ts";
 import { mobilePageUrl } from "./mobile-deck.ts";
 import {
   reconcileSplitTree,
@@ -42,6 +43,8 @@ export const targetSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("file"),
     path: z.string().min(1),
+    // The workspace file survives a host restart. Its browser and URL do not.
+    preview: z.literal(true).optional(),
     lineStart: z.number().optional(),
     lineEnd: z.number().optional(),
   }),
@@ -57,7 +60,7 @@ export const targetSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-export const paneSchema = z.object({
+const storedPane = z.object({
   id: z.string().min(1),
   serverId: z.string().min(1),
   workspaceId: z.string().min(1),
@@ -70,6 +73,15 @@ export const paneSchema = z.object({
   presentation: z.enum(["tab", "inspector"]).optional(),
   openerTabId: z.string().optional(),
 });
+export const paneSchema = storedPane.transform(
+  (pane): z.infer<typeof storedPane> => {
+    if (pane.target.kind !== "browser" || !pane.sharedUrl) return pane;
+    const path = legacyPreviewPath(pane.sharedUrl, pane.workspaceId);
+    if (!path) return pane;
+    const { sharedUrl, deviceId, state, ...rest } = pane;
+    return { ...rest, target: { kind: "file", path, preview: true } };
+  },
+);
 export const groupSchema = z.object({
   id: z.string().min(1),
   tabIds: z.array(z.string().min(1)),

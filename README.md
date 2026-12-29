@@ -82,6 +82,8 @@ In the selected workspace, **新建 Agent** (New Agent) opens a draft. Send the 
 
 On Paseo Desktop builds that support the in-app browser, choose **浏览器** (Browser) in the add panel. **新建浏览器** (New Browser) opens a blank tab in the selected split. Search by title or URL to add a page already open in that workspace. Pages opened in Paseo from a Deck conversation appear in its split, with background opens preserving the conversation's focus. Closing a browser tab in Deck leaves the page available in its original workspace.
 
+Right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser), or follow an HTML file link in a Deck conversation on desktop. Links with line numbers open the source. The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
+
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 
 Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. Archiving a workspace closes its Deck Tabs and automatically collapses any splits that become empty.
@@ -107,6 +109,8 @@ Swipe left in a conversation for the next Agent or right for the previous one. D
 Tap the title to pick an Agent by split. Use **⋯** to add resources, open a file or terminal from Deck, or move or remove the card. The back arrow on a resource returns to the conversation. Tap the project icon in the conversation to return to the overview. Mobile resource icons show the workspace initial at the top left, the provider or resource type at the bottom left, and Agent activity at the bottom right.
 
 Terminal cards send input to the existing session and refresh its output. File cards can edit and save UTF-8 text up to 1 MB, with version checks on save.
+
+On the same LAN as the host, open a synced preview under **浏览器** or a file card, then tap **在浏览器中打开**. Embedded previews listen on loopback. Opening a preview in the device browser starts a separate LAN listener with a random token. It closes after 15 minutes of inactivity. Anyone with the link can read supported static files in that workspace. Use a trusted network and keep the link private.
 
 To share a desktop browser page, choose **同步此网页链接** in its Deck Tab menu, or add its HTTP(S) URL in the mobile picker. The link opens in the device browser.
 
