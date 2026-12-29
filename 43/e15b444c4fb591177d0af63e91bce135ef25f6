@@ -1,0 +1,65 @@
+plugin/shared/file-preview.ts
+  36c9927b9c6b0cfc 1-56
+plugin/client/mobile/data.ts
+  36c9927b9c6b0cfc 1-2,4,30,51-53,120
+plugin/client/mobile/panels.tsx
+  36c9927b9c6b0cfc 26-27,392-398,400-411,413,528
+plugin/client/mobile/screen.tsx
+  36c9927b9c6b0cfc 19-24,136-137,234,619-641,895
+tools/file-preview.test.mjs
+  36c9927b9c6b0cfc 1-256
+plugin/client/file-preview.tsx
+  36c9927b9c6b0cfc 1-112
+README.md
+  36c9927b9c6b0cfc 85-86,111
+README.zh-CN.md
+  36c9927b9c6b0cfc 85-86,111
+plugin/index.server.ts
+  36c9927b9c6b0cfc 7,15-24
+plugin/server/file-preview.ts
+  36c9927b9c6b0cfc 1-202
+plugin/shared/model.ts
+  36c9927b9c6b0cfc 2,46-47,63,76-84
+plugin/server/mobile-resources.ts
+  36c9927b9c6b0cfc 12,22
+plugin/OVERVIEW.md
+  36c9927b9c6b0cfc 54-55
+plugin/client/pane-frame.tsx
+  36c9927b9c6b0cfc 208,265,371,418,566-570
+plugin/client/tab-context-menu.tsx
+  36c9927b9c6b0cfc 7-8,31,36,55,183-202
+plugin/OVERVIEW.zh-CN.md
+  36c9927b9c6b0cfc 54-55
+plugin/shared/mobile-deck.ts
+  36c9927b9c6b0cfc 35-38,93-96,104-106
+plugin/client/native-pane.tsx
+  36c9927b9c6b0cfc 17-18,289-307,422-441,445
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "43e15b444c4fb591177d0af63e91bce135ef25f6",
+  "prompts": {
+    "36c9927b9c6b0cfc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c22b-2580-7401-a4a1-b44f454a666e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 989,
+      "total_deletions": 227,
+      "accepted_lines": 818,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/311ef0fafba317a592b220b92c350e6265d1530f9cc4a4119cc048f180f95377",
+      "token_usage": {
+        "input_tokens": 200268,
+        "output_tokens": 35499,
+        "cache_read_tokens": 17821970,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
