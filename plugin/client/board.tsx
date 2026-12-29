@@ -77,24 +77,23 @@ import {
   type TabDropTarget,
 } from "./web";
 import { PaneFrame, TabStrip, type Rect } from "./pane-frame";
+import {
+  changeLayout,
+  closeConfirmedTabs,
+  layoutChoices,
+  moveChoices,
+} from "./split-menu";
 import { LayoutDivider } from "./split-divider";
 import {
   addPaneToDestination,
   addPanesToDestination,
-  applyLayoutPreset,
   boardGeometry,
   layoutTracks,
-  canSplitTab,
   splitTab,
   type SplitEdge,
   type Axis,
-  type LayoutPreset,
 } from "../shared/layout";
-import {
-  equalizeSplitTree,
-  resizeSplitTree,
-  type SplitNode,
-} from "../shared/split-tree";
+import { resizeSplitTree, type SplitNode } from "../shared/split-tree";
 import { TabDragLayer } from "./tab-drag-layer";
 import { NativeKeyboard } from "./native-pane";
 import { DeckTabShortcuts } from "./tab-shortcuts";
@@ -1704,41 +1703,8 @@ function HostBoard({
         });
         if (!discard) return;
       }
-      const ids = new Set(closing.map((pane) => pane.id));
-      setBoard((current) => {
-        const panes = current.panes.filter((pane) => !ids.has(pane.id));
-        const groups = current.groups
-          .map((group) => {
-            const tabIds = group.tabIds.filter((id) => !ids.has(id));
-            return {
-              ...group,
-              tabIds,
-              activeTabId: tabIds.includes(group.activeTabId ?? "")
-                ? group.activeTabId
-                : (tabIds[0] ?? null),
-            };
-          })
-          .filter((group) => group.tabIds.length);
-        if (!groups.length)
-          groups.push({
-            id: current.groups[0].id,
-            tabIds: [],
-            activeTabId: null,
-          });
-        return {
-          ...current,
-          panes,
-          groups,
-          ...(panes.length
-            ? {}
-            : {
-                layout: "auto" as const,
-                ratio: 0.5,
-                columnWeights: undefined,
-                rowWeights: undefined,
-              }),
-        };
-      });
+      const ids = closing.map((pane) => pane.id);
+      setBoard((current) => closeConfirmedTabs(current, ids));
       committed = true;
       setMaximized(null);
       setFocusedGroup(boardRef.current.groups[0].id);
@@ -2032,124 +1998,56 @@ function HostBoard({
       };
       const actions: PaneMenuAction[] = [];
       if (pane) {
-        const index = group.tabIds.indexOf(pane.id);
-        if (index > 0)
-          actions.push({
-            label: "将当前 Tab 向左移动",
-            icon: "ArrowLeft",
-            category: "移动",
-            run: run(() => dropTab(pane.id, group.id, index - 1)),
-          });
-        if (index < group.tabIds.length - 1)
-          actions.push({
-            label: "将当前 Tab 向右移动",
-            icon: "ArrowRight",
-            category: "移动",
-            run: run(() => dropTab(pane.id, group.id, index + 1)),
-          });
-        actions.push({
-          label: "将当前 Tab 移到新分屏",
-          icon: "PanelRightOpen",
-          category: "移动",
-          disabled: !canSplitTab(board.groups, pane.id, group.id),
-          run: run(() => splitDraggedTab(pane.id, group.id, "right")),
-        });
-        for (const [edge, label, icon] of [
-          ["left", "左侧", "PanelLeftOpen"],
-          ["top", "上方", "ArrowUp"],
-          ["bottom", "下方", "ArrowDown"],
-        ] as const) {
-          actions.push({
-            label: `将当前 Tab 移到${label}分屏`,
-            icon,
-            category: "移动",
-            disabled: !canSplitTab(board.groups, pane.id, group.id),
-            run: run(() => splitDraggedTab(pane.id, group.id, edge)),
-          });
-        }
-        for (const destination of board.groups.filter(
-          (item) => item.id !== group.id,
+        for (const { command, ...choice } of moveChoices(
+          board,
+          group,
+          pane.id,
+          (p) => titleFor(p.target),
         )) {
-          const active = board.panes.find(
-            (pane) => pane.id === destination.activeTabId,
-          );
           actions.push({
-            label: `移到「${active ? titleFor(active.target) : "空分屏"}」`,
-            icon: "ArrowRightToLine",
+            ...choice,
             category: "移动",
             run: run(() => {
+              if (command.kind === "reorder")
+                return dropTab(pane.id, group.id, command.index);
+              if (command.kind === "split")
+                return splitDraggedTab(pane.id, group.id, command.edge);
+              const { destination } = command;
               setBoard((current) =>
-                moveTab(current, pane.id, destination.id, false, undefined, {
+                moveTab(current, pane.id, destination, false, undefined, {
                   keepEmptySource:
                     settingsRef.current.emptySplitBehavior === "keep",
                 }),
               );
-              setFocusedGroup(destination.id);
-              setMaximized((current) => (current ? destination.id : null));
+              setFocusedGroup(destination);
+              setMaximized((current) => (current ? destination : null));
             }),
           });
         }
       }
-      const presets: [LayoutPreset, string, string][] = [
-        ["two", "两分屏", "Columns2"],
-        ["three", "三分屏（横向）", "Columns3"],
-        ["four", "四分屏（横向）", "PanelsTopLeft"],
-        ["grid", "四宫格", "Grid2x2"],
-      ];
-      for (const [preset, label, icon] of presets)
+      for (const { command, ...choice } of layoutChoices(board)) {
         actions.push({
-          label,
-          icon,
+          ...choice,
           category: "排版",
-          selected: board.layout === preset,
           run: run(() => {
-            cancelFrame.current?.();
-            cancelFrame.current = null;
-            pendingResize.current = null;
-            resizeStart.current = null;
-            setBoard((current) => applyLayoutPreset(current, preset, pane?.id));
-            const nextGroup = pane
-              ? groupOf(pane.id)
-              : boardRef.current.groups[0];
-            if (nextGroup) setFocusedGroup(nextGroup.id);
-            setMaximized(null);
+            const preset = command !== "column" && command !== "equal";
+            if (preset) {
+              cancelFrame.current?.();
+              cancelFrame.current = null;
+              pendingResize.current = null;
+              resizeStart.current = null;
+            }
+            setBoard((current) => changeLayout(current, command, pane?.id));
+            if (preset) {
+              const nextGroup = pane
+                ? groupOf(pane.id)
+                : boardRef.current.groups[0];
+              if (nextGroup) setFocusedGroup(nextGroup.id);
+              setMaximized(null);
+            }
           }),
         });
-      actions.push({
-        label: "上下排列",
-        icon: "Rows2",
-        category: "排版",
-        selected:
-          board.direction === "column" &&
-          !board.splitTree &&
-          (!board.layout || board.layout === "auto"),
-        run: run(() =>
-          setBoard((current) => ({
-            ...current,
-            direction: "column",
-            layout: "auto",
-            splitTree: undefined,
-            columnWeights: undefined,
-            rowWeights: undefined,
-          })),
-        ),
-      });
-      actions.push({
-        label: "均分",
-        icon: "Equal",
-        category: "排版",
-        run: run(() =>
-          setBoard((current) => ({
-            ...current,
-            ratio: 0.5,
-            splitTree: current.splitTree
-              ? equalizeSplitTree(current.splitTree)
-              : undefined,
-            columnWeights: undefined,
-            rowWeights: undefined,
-          })),
-        ),
-      });
+      }
       if (pane) {
         actions.push({
           label: "在原 workspace 打开",

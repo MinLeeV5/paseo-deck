@@ -49,7 +49,15 @@ Choose which plugin buttons stay in the Tab bar. Narrow splits keep the same act
 
 ## Mobile cards and drawers
 
-The layout preview and grouped cards follow the desktop splits and Tab order. Add existing Agents, terminals, files, and browser links to a split. Open an Agent card to continue that conversation in the drawer, use the existing terminal, or edit a UTF-8 file up to 1 MB. Browser links open in the device browser.
+The overview follows desktop split and Tab order. Tap the Deck title to locate a split, a split name to collapse it, or **＋** to add existing resources. The **⋯** menu moves or removes cards. You can undo a removal for a few seconds.
+
+From the overview or a split, tap **＋ → Agent → 新建 Agent**. Choose a destination split, an existing workspace, and a model. The name is optional. Tap **创建并打开** to add the new Agent to that split and open the conversation in Deck. No prompt is sent until you send the first message.
+
+Use **⋯** at the top right to reorder or split Tabs, change layouts, manage workspace scripts, open external links, and edit Deck settings. From the overview, tap the menu title to switch splits. Mobile Web can use host-provided plugin buttons. Native clients can open the original workspace from the plugin menu. Closing one Tab may archive the Agent or stop the terminal according to your settings. Closing all Tabs asks for confirmation and keeps the original conversations and terminals.
+
+Search across Deck or filter by split, project, and type. Switch to pending or running Agents within that selection. Tap **逐个处理** to review pending conversations in turn. You decide each permission request in the conversation.
+
+Open an Agent card to continue that conversation in the drawer, use the existing terminal, or edit a UTF-8 file up to 1 MB. HTML, image, PDF, and media files can also be opened in the browser, on desktop and mobile. Browser links open in the device browser.
 
 Right-click an HTML file Tab and choose **在浏览器中打开** to preview the saved page and its relative assets. On the same trusted LAN, open the preview from the mobile browser category or a file card. Keep the temporary link private.
 

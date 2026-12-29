@@ -6,6 +6,7 @@ import type {
 import {
   isWorkspaceRelativePath,
   mobileDirectoryRpc,
+  mobileScriptRpc,
   mobileProjectIconRpc,
   readMobileFileRpc,
   writeMobileFileRpc,
@@ -30,6 +31,39 @@ export async function workspaceDirectory(
 }
 
 export function registerMobileResources(server: PluginServerContext) {
+  server.handle(
+    mobileScriptRpc,
+    async ({ workspaceId, scriptName, action }, context) => {
+      // Resolve a configured script on this host. The client never supplies a command or working directory.
+      const workspace = await context.paseo.workspaces
+        .ref(workspaceId)
+        .refresh();
+      const script = workspace?.scripts.find(
+        (item) => item.scriptName === scriptName,
+      );
+      if (!workspace || workspace.archivingAt || !script)
+        throw new Error("工作区或脚本已不可用。");
+      return withHostDaemon(async (client) => {
+        if (action !== "start") {
+          if (script.lifecycle !== "running")
+            throw new Error("脚本已停止，请刷新后重试。");
+          const stopped = await client.stopWorkspaceScript(
+            workspaceId,
+            scriptName,
+          );
+          if (stopped.error) throw new Error(stopped.error);
+          if (action === "stop") return { terminalId: null };
+        } else if (script.lifecycle === "running")
+          return { terminalId: script.terminalId ?? null };
+        const result = await client.startWorkspaceScript(
+          workspaceId,
+          scriptName,
+        );
+        if (result.error) throw new Error(result.error);
+        return { terminalId: result.terminalId };
+      });
+    },
+  );
   server.handle(mobileProjectIconRpc, async ({ projectId }) => {
     const { icon } = await withHostDaemon((client) =>
       client.getProjectIcon(projectId),

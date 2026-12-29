@@ -5,6 +5,14 @@ import { pathToFileURL } from "node:url";
 // The optional raw driver comes from the daemon worker at runtime.
 // Keep the local contract small so clean installs can build without npm.
 export interface DaemonClient {
+  startWorkspaceScript(
+    workspaceId: string,
+    scriptName: string,
+  ): Promise<{ terminalId: string | null; error: string | null }>;
+  stopWorkspaceScript(
+    workspaceId: string,
+    scriptName: string,
+  ): Promise<{ error: string | null }>;
   getLastServerInfoMessage(): {
     serverId: string;
     features?: { toolPolicyEvaluation?: boolean };
