@@ -102,7 +102,9 @@ Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser
 
 Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The card's **⋯** menu includes **打开原会话** (Open original conversation).
 
-On mobile, resource drawers open at the full height available to Deck. Use the close button at the top right. Swipe inside the conversation to scroll, and reach the top to load older messages automatically.
+Swipe left in a conversation for the next Agent or right for the previous one. Deck follows split and Tab order, skips other resources, and stops at either end. Scroll vertically to read messages and reach the top to load older history.
+
+Tap the title to pick an Agent by split. Use **⋯** to add resources, open a file or terminal from Deck, or move or remove the card. The back arrow on a resource returns to the conversation. Tap the project icon in the conversation to return to the overview. Mobile resource icons show the workspace initial at the top left, the provider or resource type at the bottom left, and Agent activity at the bottom right.
 
 Terminal cards send input to the existing session and refresh its output. File cards can edit and save UTF-8 text up to 1 MB, with version checks on save.
 

@@ -2,11 +2,40 @@ import {
   type MobileCard,
   type MobileTarget,
   isWorkspaceRelativePath,
-} from "../../shared/mobile-deck";
+} from "../../shared/mobile-deck.ts";
 import type { Pane } from "../../shared/model";
-import { pickerAgentActivity } from "../agent-picker";
+import { pickerAgentActivity } from "../agent-picker.ts";
 import type { Directory } from "../directory";
 import type { PaseoWorkspace } from "../paseo-types";
+
+export function workspaceIdentity(workspace: PaseoWorkspace) {
+  return {
+    workspaceId: workspace.id,
+    workspaceName: workspace.title?.trim() || workspace.name.trim(),
+    projectId: workspace.projectId,
+    projectName: workspace.projectCustomName || workspace.projectDisplayName,
+  };
+}
+
+export function projectIdentity(
+  source: Pick<MobileCard, "projectId" | "projectName">,
+  directory: Directory | undefined,
+  workspace?: PaseoWorkspace,
+) {
+  const project = directory?.projects.find(
+    ({ projectId }) => projectId === source.projectId,
+  );
+  return {
+    projectName:
+      project?.projectCustomName ||
+      project?.projectDisplayName ||
+      source.projectName,
+    revision:
+      project?.projectCustomIconRevision ??
+      project?.projectIconRevision ??
+      workspace?.projectCustomIconRevision,
+  };
+}
 
 export function cardForWorkspace(
   workspace: PaseoWorkspace,
@@ -14,10 +43,7 @@ export function cardForWorkspace(
   title: string,
 ): MobileCard {
   return {
-    workspaceId: workspace.id,
-    workspaceName: workspace.title || workspace.name,
-    projectId: workspace.projectId,
-    projectName: workspace.projectCustomName || workspace.projectDisplayName,
+    ...workspaceIdentity(workspace),
     title,
     target,
   };
@@ -75,22 +101,10 @@ export function cardForPane(
     default:
       return null;
   }
-  if (workspace)
-    return cardForWorkspace(
-      workspace,
-      target,
-      pane.title || pane.workspaceName,
-    );
-  const [projectName, ...workspaceName] = pane.workspaceName.split(" / ");
-  return {
-    workspaceId: pane.workspaceId,
-    workspaceName:
-      workspaceName.join(" / ") || pane.workspaceName || pane.workspaceId,
-    projectId: "",
-    projectName: workspaceName.length ? projectName : "",
-    title: pane.title || pane.workspaceName,
-    target,
-  };
+  const identity = workspace
+    ? workspaceIdentity(workspace)
+    : paneIdentity(pane, directory);
+  return { ...identity, title: pane.title || pane.workspaceName, target };
 }
 
 export function cardDetails(
@@ -103,26 +117,15 @@ export function cardDetails(
   const source = workspace
     ? cardForWorkspace(workspace, card.target, card.title)
     : card;
-  const project = directory?.projects.find(
-    ({ projectId }) => projectId === source.projectId,
-  );
-  const projectName =
-    project?.projectCustomName ||
-    project?.projectDisplayName ||
-    source.projectName;
-  const revision =
-    project?.projectCustomIconRevision ??
-    project?.projectIconRevision ??
-    workspace?.projectCustomIconRevision;
   const target = card.target;
   let title = card.title;
   let detail = "";
-  let status = "";
+  let activity: ReturnType<typeof pickerAgentActivity> | undefined;
   if (target.kind === "agent") {
     const agent = directory?.agents.find(({ id }) => id === target.agentId);
     title = agent?.title?.trim() || title;
     detail = agent?.provider ?? "";
-    if (agent) status = pickerAgentActivity(agent).badge ?? "";
+    if (agent) activity = pickerAgentActivity(agent);
   } else if (target.kind === "terminal") {
     const terminal = directory?.terminals.find(
       ({ id }) => id === target.terminalId,
@@ -133,5 +136,37 @@ export function cardDetails(
   } else {
     detail = target.url;
   }
-  return { ...source, projectName, revision, title, detail, status };
+  return {
+    ...source,
+    ...projectIdentity(source, directory, workspace),
+    title,
+    detail,
+    activity,
+    status: activity?.badge ?? "",
+  };
+}
+
+export type CardDetails = ReturnType<typeof cardDetails>;
+
+export function paneIdentity(pane: Pane, directory: Directory | undefined) {
+  const workspace = directory?.workspaces.find(
+    ({ id }) => id === pane.workspaceId,
+  );
+  if (workspace) {
+    const source = workspaceIdentity(workspace);
+    return {
+      ...source,
+      ...projectIdentity(source, directory, workspace),
+      target: pane.target,
+    };
+  }
+  const [projectName, ...workspaceName] = pane.workspaceName.split(" / ");
+  return {
+    target: pane.target,
+    workspaceId: pane.workspaceId,
+    projectId: "",
+    projectName: workspaceName.length ? projectName : "",
+    workspaceName:
+      workspaceName.join(" / ") || pane.workspaceName || pane.workspaceId,
+  };
 }

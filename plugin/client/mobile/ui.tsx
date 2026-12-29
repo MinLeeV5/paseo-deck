@@ -306,8 +306,9 @@ export function MobileProjectIcon({
         />
       ) : (
         <Text
+          allowFontScaling={false}
           style={{
-            color: colors.accent,
+            color: colors.foreground,
             fontSize: Math.round(size * 0.52),
             fontWeight: "700",
           }}

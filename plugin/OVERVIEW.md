@@ -51,7 +51,7 @@ Choose which plugin buttons stay in the Tab bar. Narrow splits keep the same act
 
 The layout preview and grouped cards follow the desktop splits and Tab order. Add existing Agents, terminals, files, and browser links to a split. Open an Agent card to continue that conversation in the drawer, use the existing terminal, or edit a UTF-8 file up to 1 MB. Browser links open in the device browser.
 
-On compatible mobile Web builds, drawers open at nearly full height. Scroll to the top of the conversation to load older messages. Clients without the full conversation view can send text and read recent replies in the drawer.
+Swipe left for the next Agent or right for the previous one. Tap the title to pick an Agent by split, **⋯** to open other Deck resources, or the project icon to return to the overview. Its corners show the workspace initial, provider or resource type, and Agent activity. Scroll to the top of the conversation to load older messages. Clients without the full conversation view can send text and read recent replies in the drawer.
 
 ## Requirements and data
 

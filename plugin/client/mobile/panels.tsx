@@ -43,7 +43,7 @@ const AgentChat = (
     AgentChat?: ComponentType<{
       agentId: string;
       hostId: string;
-      composer?: { controls: "all" };
+      composer?: false | { controls: "all" };
       testID?: string;
     }>;
   }
@@ -63,6 +63,7 @@ export function useMobileWebBridge() {
 
 export function MobileAgentPanel({
   card,
+  preview = false,
   hostId,
   theme,
   webBridge,
@@ -71,6 +72,7 @@ export function MobileAgentPanel({
   onOpenTarget,
 }: {
   card: MobileCard;
+  preview?: boolean;
   hostId: string;
   theme: MobileTheme;
   webBridge?: NativeBridge;
@@ -86,9 +88,22 @@ export function MobileAgentPanel({
       <AgentChat
         agentId={agentId}
         hostId={hostId}
-        composer={{ controls: "all" }}
-        testID="mobile-deck-agent-chat"
+        composer={preview ? false : { controls: "all" }}
+        testID={preview ? "mobile-agent-preview" : "mobile-deck-agent-chat"}
       />
+    );
+  }
+  // Legacy panels cannot display a preview without taking focus.
+  if (preview) {
+    return (
+      <Text
+        style={[
+          s.title,
+          { textAlign: "center", color: theme.colors.foregroundMuted },
+        ]}
+      >
+        {card.title}
+      </Text>
     );
   }
   if (webBridge?.hasPanel("agent")) {

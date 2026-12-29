@@ -13,7 +13,14 @@ import {
 import { collectRunningPickerAgents } from "../agent-picker";
 import { type Directory, workspaceLabel } from "../directory";
 import type { PaseoWorkspace } from "../paseo-types";
-import { activeWorkspaces, cardForWorkspace } from "./data";
+import {
+  activeWorkspaces,
+  cardDetails,
+  cardForWorkspace,
+  projectIdentity,
+  workspaceIdentity,
+} from "./data";
+import { MobileResourceIcon } from "./resource-icon";
 import {
   MobileAction,
   MobileCategories,
@@ -47,6 +54,7 @@ function ChoiceRow({
   label,
   detail,
   icon,
+  leading,
   selected,
   added,
   theme: { colors },
@@ -56,6 +64,7 @@ function ChoiceRow({
   label: string;
   detail?: string;
   icon?: string;
+  leading?: ReactNode;
   selected?: boolean;
   added?: boolean;
   theme: MobileTheme;
@@ -82,6 +91,7 @@ function ChoiceRow({
         },
       ]}
     >
+      {leading}
       {icon && <Icon name={icon} size={16} color={colors.foregroundMuted} />}
       <View style={s.textColumn}>
         <Text style={[s.title, { color: colors.foreground }]}>{label}</Text>
@@ -256,6 +266,14 @@ export function MobilePicker({
         testID={`mobile-pick-${card.target.kind}${saved.has(key) ? "-added" : ""}`}
         theme={theme}
         label={card.title}
+        leading={
+          <MobileResourceIcon
+            resource={cardDetails(card, directory)}
+            hostId={hostId}
+            theme={theme}
+            size={28}
+          />
+        }
         detail={detail}
         selected={!!selected[key] || saved.has(key)}
         added={saved.has(key)}
@@ -287,11 +305,22 @@ export function MobilePicker({
   const grouped = groupedWorkspaces(workspaces, (source) => {
     const origin = workspaceLabel(source);
     if (workspaceList) {
+      const identity = workspaceIdentity(source);
       return matches(origin) ? (
         <ChoiceRow
           theme={theme}
           label={source.title || source.name}
-          icon="Folder"
+          leading={
+            <MobileResourceIcon
+              resource={{
+                ...identity,
+                ...projectIdentity(identity, directory, source),
+              }}
+              hostId={hostId}
+              theme={theme}
+              size={26}
+            />
+          }
           testID="mobile-workspace-choice"
           onPress={() => setWorkspace(source.id)}
         />
@@ -373,10 +402,10 @@ export function MobilePicker({
             )}
             {Array.from(grouped, ([projectId, group]) => {
               const { source } = group[0];
-              const projectName =
-                source.projectCustomName || source.projectDisplayName;
-              const project = directory?.projects.find(
-                (item) => item.projectId === projectId,
+              const { projectName, revision } = projectIdentity(
+                workspaceIdentity(source),
+                directory,
+                source,
               );
               return (
                 <View key={projectId} style={{ gap: 6 }}>
@@ -386,11 +415,7 @@ export function MobilePicker({
                       projectId={projectId}
                       projectName={projectName}
                       size={24}
-                      revision={
-                        project?.projectCustomIconRevision ??
-                        project?.projectIconRevision ??
-                        source.projectCustomIconRevision
-                      }
+                      revision={revision}
                       theme={theme}
                     />
                     <Text

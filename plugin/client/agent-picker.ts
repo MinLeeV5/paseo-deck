@@ -170,6 +170,7 @@ export function collectRunningPickerAgents(
 export function sameAgentDirectoryEntry(a: PaseoAgent, b: PaseoAgent) {
   return (
     a.title === b.title &&
+    a.provider === b.provider &&
     a.status === b.status &&
     a.workspaceId === b.workspaceId &&
     a.cwd === b.cwd &&
