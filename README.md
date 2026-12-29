@@ -5,7 +5,7 @@
 <p align="center"><strong>Agents, terminals, and files across workspaces, in one Paseo window.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/version-v1.3.1-1f6feb" alt="Version v1.3.1" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-1f6feb" alt="Version v1.7.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 or later" /></a>
   <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="Desktop, Web, and mobile" /></a>
 </p>
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 The `:plugin` suffix selects the plugin directory inside the repository. Paseo downloads the source; no manual clone or dependency installation is needed.
 
-Releases use Semantic Versioning and matching Git tags. To select **v1.3.1** for the initial installation:
+Releases use Semantic Versioning and matching Git tags. To select **v1.7.0** for the initial installation:
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.3.1
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.7.0
 ```
 
 Open **Paseo Deck** in the sidebar, or search for **Paseo Deck** in the Command Center (`⌘K` / `Ctrl+K`). Plugin ID: `paseo-deck`. Current plugin menu labels are in Simplified Chinese.
@@ -100,13 +100,25 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ## Mobile Deck
 
-Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. The layout preview and card groups follow the desktop splits and Tab order. Tap **添加** to add resources to a split. The card menu moves a Tab to another split or removes it from Deck. Cards show the Paseo project icon and **Project / Workspace**.
+Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. The overview follows desktop split and Tab order. A green line marks each split’s active Tab. Tap **Deck** to locate a split on the layout map or tap a split name to collapse it. Collapsing, searching, and filtering only affect this view.
 
-Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The card's **⋯** menu includes **打开原会话** (Open original conversation).
+**待处理** lists Agents waiting for input or approval and failed runs. Tap **逐个处理** to open each conversation in turn. Resolving a request advances to the next one. Tap **下一项** to skip a request and leave it pending. **运行中** shows Agents that are starting up or running.
+
+Search across Deck or filter by split, project, and resource type. Tap **＋** beside a split to add an existing resource there. Choose **仅从 Deck 移除** from a card’s **⋯** menu to remove it without affecting the original resource. You can undo this for a few seconds.
+
+From the overview or a split, tap **＋ → Agent → 新建 Agent**. Choose a destination split, an existing workspace, and a model. The name is optional. Tap **创建并打开** to add the new Agent to that split and open the conversation in Deck. No prompt is sent until you send the first message.
+
+Open **⋯** at the top right of the overview, a conversation, or a resource. From the overview, tap the title in the menu to choose a split. A card’s own **⋯** targets that Tab directly. **移动** lets you reorder Tabs, split in any of four directions, or move to another split. **排版** updates the desktop layout on the same host.
+
+The menu also includes workspace scripts, external links, plugins, and Deck settings. Start a configured script to view its terminal in Deck. Mobile Web supports plugin buttons exposed by the host. Native clients can open the original workspace from the plugin menu. External targets depend on the device. Desktop editors require a compatible desktop client.
+
+**关闭当前 Tab** follows your Deck settings and may archive an Agent or stop a terminal. **关闭所有 Tab** asks for confirmation and removes Tabs across all splits, leaving conversations and terminals intact. Save file edits before closing.
+
+Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The conversation header’s **⋯** menu includes **在原 workspace 打开** (Open in original workspace).
 
 Swipe left in a conversation for the next Agent or right for the previous one. Deck follows split and Tab order, skips other resources, and stops at either end. Scroll vertically to read messages and reach the top to load older history.
 
-Tap the title to pick an Agent by split. Use **⋯** to add resources, open a file or terminal from Deck, or move or remove the card. The back arrow on a resource returns to the conversation. Tap the project icon in the conversation to return to the overview. Mobile resource icons show the workspace initial at the top left, the provider or resource type at the bottom left, and Agent activity at the bottom right.
+Tap the title to pick an Agent by split. Choose **⋯ → Deck 资源** to open a file or terminal. The back arrow on a resource returns to the conversation. Tap the project icon in the conversation to return to the overview. Mobile resource icons show the workspace initial at the top left, the provider or resource type at the bottom left, and Agent activity at the bottom right.
 
 Terminal cards send input to the existing session and refresh its output. File cards can edit and save UTF-8 text up to 1 MB, with version checks on save.
 

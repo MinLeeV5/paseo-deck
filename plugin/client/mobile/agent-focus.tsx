@@ -56,6 +56,7 @@ export function AgentHeader({
   onSwitch,
   onActions,
   onBack,
+  review,
 }: AgentIdentity & {
   index: number;
   count: number;
@@ -63,6 +64,7 @@ export function AgentHeader({
   onSwitch(): void;
   onActions(): void;
   onBack?: () => void;
+  review?: { last: boolean; next(): void };
 }) {
   const { colors } = theme;
   const { title, projectName, workspaceName, detail, status } = card;
@@ -125,20 +127,48 @@ export function AgentHeader({
           {title}
         </Text>
         <Icon name="ChevronDown" color={colors.foregroundMuted} size={15} />
-        <Text
-          numberOfLines={1}
-          style={[
-            s.caption,
-            { color: colors.foregroundMuted, marginLeft: "auto" },
+        {!review && (
+          <Text
+            numberOfLines={1}
+            style={[
+              s.caption,
+              { color: colors.foregroundMuted, marginLeft: "auto" },
+            ]}
+          >
+            {position}
+          </Text>
+        )}
+      </Pressable>
+      {review && (
+        <Pressable
+          accessibilityRole="button"
+          testID="mobile-next-review"
+          onPress={review.next}
+          style={({ pressed }) => [
+            s.row,
+            {
+              minHeight: mobileTouchSize,
+              minWidth: mobileTouchSize,
+              paddingHorizontal: 4,
+              opacity: pressed ? 0.6 : 1,
+            },
           ]}
         >
-          {position}
-        </Text>
-      </Pressable>
+          <Text
+            style={[
+              s.caption,
+              { fontWeight: "600", color: colors.statusSuccess },
+            ]}
+          >
+            {review.last ? "回总览" : "下一项"}
+          </Text>
+          <Icon name="ChevronRight" size={15} color={colors.statusSuccess} />
+        </Pressable>
+      )}
       <MobileIconAction
         theme={theme}
         icon="Ellipsis"
-        label="卡片操作"
+        label="更多操作"
         testID="mobile-card-actions"
         onPress={onActions}
       />

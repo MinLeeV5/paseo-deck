@@ -5,7 +5,7 @@
 <p align="center"><strong>在一个 Paseo 窗口中，并排使用不同工作区的 Agent、终端和文件。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.3.1"><img src="https://img.shields.io/badge/version-v1.3.1-1f6feb" alt="版本 v1.3.1" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-1f6feb" alt="版本 v1.7.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 及以上" /></a>
   <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="桌面、Web 与移动端" /></a>
 </p>
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 末尾的 `:plugin` 指定仓库中的插件目录。Paseo 会自行下载源码，无需手动克隆仓库或安装依赖。
 
-发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.3.1**：
+发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.7.0**：
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.3.1
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.7.0
 ```
 
 点击侧栏 **Paseo Deck**，或在 Command Center（`⌘K` / `Ctrl+K`）中搜索 **Paseo Deck**。插件 ID 为 `paseo-deck`，当前插件菜单使用简体中文。
@@ -100,13 +100,25 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 
 ## 移动 Deck
 
-在 iOS、Android 或窄屏触控浏览器的 Paseo 侧栏打开 **Paseo Deck**。缩略图和卡片分组跟随桌面分屏与 Tab 顺序。点 **添加** 可把不同 Workspace 的资源加入指定分屏，卡片菜单可移动或移除 Tab。卡片沿用 Paseo 项目图标，标题下显示 **Project / Workspace**。
+在 iOS、Android 或窄屏触控浏览器的 Paseo 侧栏打开 **Paseo Deck**。首页沿用桌面分屏和 Tab 顺序，左侧绿线标出各分屏的当前 Tab。点 **Deck** 查看布局并定位分屏，点分屏名折叠或展开。折叠、搜索和筛选只影响本机总览。
 
-点 Agent 卡片可在抽屉中继续同一会话。Paseo 0.20 起，Deck 直接使用客户端提供的 `AgentChat`，沿用原会话的草稿、完整输入框、附件和权限交互。兼容的旧版移动 Web 客户端可加载现有 Web 会话面板。其余客户端可通过 Paseo SDK 查看最近消息、发送文本和接收回复，重新打开抽屉时可恢复当前客户端里的 Deck 草稿。卡片的 **⋯** 菜单里可选择 **打开原会话**。
+点 **待处理** 查看等待回复、审批或运行失败的 Agent。点 **逐个处理** 进入会话，处理完当前项后会自动打开下一项。也可以点 **下一项** 暂时跳过，原请求仍然保留。点 **运行中** 查看正在启动或执行任务的 Agent。
+
+搜索覆盖整个 Deck，也可以按分屏、项目和资源类型组合筛选。点分屏旁的 **＋** 把已有资源加到该分屏。在首页卡片的 **⋯** 菜单选择 **仅从 Deck 移除**，原资源会保留，移除后可短暂撤销。
+
+从首页或分屏旁的 **＋ → Agent → 新建 Agent** 进入创建面板。确认目标分屏和已有工作区，选择模型，名称可以留空。点 **创建并打开** 后，新会话会加入所选分屏并在 Deck 内打开。第一条消息由你发送。
+
+首页、会话和资源页右上角的 **⋯** 共用分屏菜单。在首页点菜单顶部的标题可切换目标分屏。点卡片的 **⋯** 则直接操作该 Tab。**移动** 支持调整 Tab 顺序、向四个方向拆分和跨分屏移动。**排版** 会同步到同一主机的桌面 Deck。
+
+菜单还提供 **启动脚本**、**外部打开**、**插件** 和 **Deck 设置**。脚本来自当前工作区，启动后可在 Deck 查看终端。移动 Web 支持宿主提供的插件按钮，原生客户端可从插件菜单前往原工作区。外部打开方式取决于设备，桌面编辑器需要电脑端支持。
+
+**关闭当前 Tab** 按 Deck 设置执行，可能归档 Agent 或结束终端。**关闭所有 Tab** 需确认，范围包括整个 Deck 的所有分屏，只移除标签，保留原会话和终端。关闭前请保存文件修改。
+
+点 Agent 卡片可在抽屉中继续同一会话。Paseo 0.20 起，Deck 直接使用客户端提供的 `AgentChat`，沿用原会话的草稿、完整输入框、附件和权限交互。兼容的旧版移动 Web 客户端可加载现有 Web 会话面板。其余客户端可通过 Paseo SDK 查看最近消息、发送文本和接收回复，重新打开抽屉时可恢复当前客户端里的 Deck 草稿。点 **⋯ → 在原 workspace 打开** 可回到原会话。
 
 在会话内左滑切换到下一个 Agent，右滑返回上一个。顺序跟随 Deck 的分屏与 Tab，跳过其他资源，首尾不循环。上下滑动浏览消息，滚到顶部可加载更早的内容。
 
-点击单行标题可按分屏选择 Agent。点 **⋯** 可添加资源、打开 Deck 中的文件或终端、移动或移除卡片。从会话打开资源后，点左上角返回会话。点会话左上角的项目图标回到总览。移动端的资源图标左上角显示 Workspace 标题首字，左下角显示 Provider 或资源类型，右下角显示运行、等待审批、后台任务或失败状态。
+点击单行标题可按分屏选择 Agent。点 **⋯ → Deck 资源** 可打开文件或终端。从会话打开资源后，点左上角返回会话。点会话左上角的项目图标回到总览。移动端的资源图标左上角显示 Workspace 标题首字，左下角显示 Provider 或资源类型，右下角显示运行、等待审批、后台任务或失败状态。
 
 终端可向原会话输入并刷新输出。文件支持编辑不超过 1 MB 的 UTF-8 文本，保存时校验文件版本。
 

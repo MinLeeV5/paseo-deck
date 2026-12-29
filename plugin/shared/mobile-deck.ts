@@ -165,3 +165,13 @@ export const writeMobileFileRpc = defineRpc({
     z.object({ status: z.literal("conflict") }),
   ]),
 });
+
+export const mobileScriptRpc = defineRpc({
+  name: "mobile_workspace_script",
+  input: z.object({
+    workspaceId: identifier,
+    scriptName: identifier,
+    action: z.enum(["start", "stop", "restart"]),
+  }),
+  output: z.object({ terminalId: identifier.nullable() }),
+});

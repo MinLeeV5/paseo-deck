@@ -8,14 +8,7 @@ import {
   useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
-import {
-  BackHandler,
-  Platform,
-  Pressable,
-  SectionList,
-  Text,
-  View,
-} from "react-native";
+import { BackHandler, Platform, Pressable, Text, View } from "react-native";
 import { OpenFileInBrowser } from "../file-preview";
 import {
   mobileCardKind,
@@ -23,14 +16,15 @@ import {
   type MobileCard,
 } from "../../shared/mobile-deck";
 import { paneFromMobileCard } from "../../shared/board-sync";
-import { boardGeometry } from "../../shared/layout";
 import {
   activateTab,
+  closeBoardTabs,
+  removeEmptyGroup,
+  type TabGroup,
   addPane,
   moveTab,
   removeTab,
   resourceKey,
-  type Board,
   type Pane,
   type Target,
 } from "../../shared/model";
@@ -43,16 +37,13 @@ import {
   useBoardSyncStatus,
 } from "../board-state";
 import { MobileResourceIcon } from "./resource-icon";
-import { DeckIcon } from "../deck-icon";
 import { useDirectory } from "../directory";
 import { focusControl, scheduleFrame } from "../web";
 import {
   type CardDetails,
   cardDetails,
-  cardForPane,
   cardForWorkspace,
   mobileFilePath,
-  paneIdentity,
 } from "./data";
 import {
   MobileBrowser,
@@ -67,22 +58,48 @@ import { agentTabIds } from "./agent-navigation";
 import { MobilePicker } from "./picker";
 import {
   MobileAction,
-  MobileCategories,
   MobileIconAction,
   MobileMessage,
   MobileSheet,
   SourceLine,
-  mobileKinds,
   mobileStyles as s,
   mobileTouchSize,
   type MobileTheme,
 } from "./ui";
+import { MobileHome } from "./home";
+import {
+  canRestoreTab,
+  defaultHome,
+  homeItem,
+  homeSections,
+  reviewStep,
+  restoreRemovedTab,
+  type HomeView,
+  type RemovedTab,
+} from "./home-model";
+import { splitTab } from "../../shared/layout";
+import {
+  changeLayout,
+  closeConfirmedTabs,
+  type MoveCommand,
+  type LayoutCommand,
+} from "../split-menu";
+import { MobileMore } from "./more";
+import { readDeckSettings } from "../settings-state";
 
-const categories = ["all", ...mobileKinds] as const;
-type Category = (typeof categories)[number];
-type Sheet = { type: "add"; groupId: string } | { type: "agents" | "actions" };
+type Sheet =
+  | { type: "card"; id: string }
+  | { type: "add"; groupId: string }
+  | { type: "more"; groupId: string; id: string | null }
+  | { type: "agents" | "actions" | "resources" };
 type Drawer =
-  | { type: "resource"; card: MobileCard; parent?: MobileCard; tabId?: string }
+  | {
+      type: "resource";
+      card: MobileCard;
+      parent?: MobileCard;
+      tabId?: string;
+      review?: string[];
+    }
   | { type: "unavailable"; pane: Pane };
 
 export function MobileDeck(props: PluginScreenProps) {
@@ -99,8 +116,15 @@ function MobileHostDeck({
   const toast = useToast();
   const [drawer, setDrawer] = useState<Drawer | null>(null);
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [lastGroup, setLastGroup] = useState<string>();
   const header = useAgentHeader(layout.compact);
-  const [category, setCategory] = useState<Category>("all");
+  const [view, setView] = useState<HomeView>(defaultHome);
+  const [removed, setRemoved] = useState<RemovedTab | null>(null);
+  useEffect(() => {
+    if (!removed) return;
+    const timeout = setTimeout(() => setRemoved(null), 6000);
+    return () => clearTimeout(timeout);
+  }, [removed]);
   const [error, setError] = useState<string | null>(null);
   const [fileDrafts, setFileDrafts] = useState<Record<string, FileDraft>>({});
   const [terminalInputs, setTerminalInputs] = useState<Record<string, string>>(
@@ -120,15 +144,16 @@ function MobileHostDeck({
     () => readBoardSnapshot(host.id),
     () => readBoardSnapshot(host.id),
   );
+  const undoAvailable = !!removed && canRestoreTab(board, removed);
+  useEffect(() => {
+    if (removed && !undoAvailable) setRemoved(null);
+  }, [removed, undoAvailable]);
   const sync = useBoardSyncStatus(host.id);
   const canEdit = sync.status === "ready";
   const items = useMemo(
     () =>
       new Map(
-        board.panes.map((pane) => [
-          pane.id,
-          { pane, card: cardForPane(pane, directory.data) },
-        ]),
+        board.panes.map((pane) => [pane.id, homeItem(pane, directory.data)]),
       ),
     [board.panes, directory.data],
   );
@@ -139,25 +164,17 @@ function MobileHostDeck({
     value: group.id,
     label: `分屏 ${index + 1}`,
   }));
-  const sections = board.groups.flatMap((group, index) => {
-    const data = group.tabIds
-      .map((id) => items.get(id)!)
-      .filter(
-        ({ card }) =>
-          category === "all" || (card && mobileCardKind(card) === category),
-      );
-    return data.length || (category === "all" && board.groups.length > 1)
-      ? [
-          {
-            key: group.id,
-            index,
-            data,
-            count: group.tabIds.length,
-            activeTabId: group.activeTabId,
-          },
-        ]
-      : [];
-  });
+  const addGroup =
+    sheet?.type === "add"
+      ? (board.groups.find((g) => g.id === sheet.groupId) ?? board.groups[0])
+      : undefined;
+  const addContext = addGroup?.activeTabId
+    ? items.get(addGroup.activeTabId)?.pane
+    : undefined;
+  const result = useMemo(
+    () => homeSections(board, items, view),
+    [board, items, view],
+  );
   const agentTabs = useMemo(() => agentTabIds(board), [board]);
   const savedTab =
     drawer?.type === "resource" && drawer.tabId
@@ -165,12 +182,36 @@ function MobileHostDeck({
       : undefined;
   const activeCard =
     drawer?.type === "resource"
-      ? cardDetails(savedTab?.card ?? drawer.card, directory.data)
+      ? (savedTab?.card ?? cardDetails(drawer.card, directory.data))
       : null;
   const agentIndex = savedTab ? agentTabs.indexOf(savedTab.pane.id) : -1;
   const activeGroup =
     savedTab &&
     board.groups.find((group) => group.tabIds.includes(savedTab.pane.id));
+  const menuItem =
+    sheet?.type === "actions"
+      ? (savedTab ??
+        (activeCard
+          ? homeItem(
+              paneFromMobileCard(
+                activeCard,
+                host.id,
+                "temporary:" + mobileCardKey(activeCard),
+              ),
+              directory.data,
+            )
+          : undefined))
+      : (sheet?.type === "card" || sheet?.type === "more") && sheet.id
+        ? items.get(sheet.id)
+        : undefined;
+  const menuGroup = menuItem
+    ? (board.groups.find((g) => g.tabIds.includes(menuItem.pane.id)) ??
+      (sheet?.type === "actions" && !savedTab ? board.groups[0] : undefined))
+    : sheet?.type === "more" && !sheet.id
+      ? board.groups.find((g) => g.id === sheet.groupId)
+      : undefined;
+  const openGroupMenu = (group: TabGroup) =>
+    setSheet({ type: "more", groupId: group.id, id: group.activeTabId });
   const activeKey = activeCard ? mobileCardKey(activeCard) : "";
   const resourceOpen =
     drawer?.type === "resource" && activeCard !== null && !loadingWebBridge;
@@ -253,28 +294,29 @@ function MobileHostDeck({
       return false;
     }
   }
-  function addCards(selected: MobileCard[]) {
-    if (!selected.length || sheet?.type !== "add") return;
-    const targetGroup = sheet.groupId;
+  function addCards(selected: MobileCard[], openCreated = false) {
+    if (!selected.length || !addGroup) return false;
+    const targetGroup = addGroup.id;
     const prefix = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const panes = selected.map((card, index) =>
       paneFromMobileCard(card, host.id, `${prefix}-${index}`),
     );
     const nextBoard = commit((current) => {
-      const groupId =
-        current.groups.find(({ id }) => id === targetGroup)?.id ??
-        current.groups[0].id;
+      const targetExists = current.groups.some(({ id }) => id === targetGroup);
+      if (openCreated && !targetExists)
+        throw new Error("目标分屏已关闭，请重新选择分屏。");
+      const groupId = targetExists ? targetGroup : current.groups[0].id;
       return panes.reduce(
         (next, pane, index) =>
           addPane(next, pane, {
             groupId,
-            background: !resourceOpen || index !== 0,
+            background: index !== 0,
           }),
         current,
       );
-    }, !resourceOpen);
-    if (!nextBoard) return;
-    if (resourceOpen) {
+    }, !resourceOpen && !openCreated);
+    if (!nextBoard) return false;
+    if (resourceOpen || openCreated) {
       // An item might already exist if another device added it with the picker open.
       const firstKey = resourceKey(panes[0]);
       const added = nextBoard.panes.find(
@@ -285,31 +327,66 @@ function MobileHostDeck({
         type: "resource",
         card: selected[0],
         tabId: added?.id,
-        parent: selected[0].target.kind === "agent" ? undefined : activeCard,
+        parent:
+          selected[0].target.kind === "agent"
+            ? undefined
+            : (activeCard ?? undefined),
       });
     }
-    if (
-      category !== "all" &&
-      selected.some((card) => mobileCardKind(card) !== category)
-    )
-      setCategory("all");
-    toast.show("已添加到 Deck");
+    if (!resourceOpen)
+      setView({
+        ...defaultHome,
+        folded: view.folded.filter((id) => id !== targetGroup),
+      });
+    if (openCreated) return true;
+    const destination = nextBoard.groups.findIndex((g) => g.id === targetGroup);
+    toast.show(
+      destination >= 0
+        ? `已添加 ${selected.length} 项到分屏 ${destination + 1}`
+        : "已添加到 Deck",
+    );
+    return true;
   }
-  function openCard(pane: Pane, card: MobileCard | null, parent?: MobileCard) {
+  function openCard(
+    pane: Pane,
+    card: MobileCard | null,
+    parent?: MobileCard,
+    review?: string[],
+  ) {
     closeSheet();
     if (canEdit) editBoard(host.id, (current) => activateTab(current, pane.id));
     setDrawer(
       card
-        ? { type: "resource", card, tabId: pane.id, parent }
+        ? { type: "resource", card, tabId: pane.id, parent, review }
         : { type: "unavailable", pane },
     );
   }
+
+  // A review is a snapshot. New requests stay on the overview until the next
+  // pass, and swiping normally leaves review mode. Only Paseo handles approval.
+  const review = drawer?.type === "resource" ? drawer.review : undefined;
+  const step = review && reviewStep(review, items);
+  function reviewCards(ids: string[]) {
+    const first = items.get(ids[0]);
+    if (first?.card) openCard(first.pane, first.card, undefined, ids);
+    else closeDrawer();
+  }
+  useEffect(() => {
+    if (step?.resolved && !sheet) reviewCards(step.remaining);
+  }, [review, sheet, items]);
+  useEffect(() => {
+    if ((sheet?.type === "card" || sheet?.type === "more") && !menuGroup)
+      closeSheet();
+  }, [sheet, menuGroup, closeSheet]);
 
   function selectAgent(id: string) {
     const entry = items.get(id);
     if (entry?.card?.target.kind === "agent") openCard(entry.pane, entry.card);
   }
 
+  useEffect(() => {
+    if (activeGroup) setLastGroup(activeGroup.id);
+  }, [activeGroup?.id]);
   const activeAgentId =
     activeCard?.target.kind === "agent" ? activeCard.target.agentId : undefined;
   const openAgent = navigation?.openAgent;
@@ -398,165 +475,158 @@ function MobileHostDeck({
       });
     }
   }
-  const removeCurrent =
-    canEdit && savedTab ? () => removeCard(savedTab.pane.id) : undefined;
-  const moveCurrent =
-    canEdit && savedTab && activeGroup && splitOptions.length > 1
-      ? {
-          groupId: activeGroup.id,
-          options: splitOptions,
-          select: (groupId: string) => {
-            if (
-              commit(
-                (current) => moveTab(current, savedTab.pane.id, groupId),
-                false,
-              )
-            )
-              closeSheet();
-          },
+  function applyMenuEdit(update: BoardEdit, message: string) {
+    const next = commit(update, false);
+    if (!next) return;
+    const destination = next.groups.find(
+      (g) => menuItem && g.tabIds.includes(menuItem.pane.id),
+    );
+    if (destination) setLastGroup(destination.id);
+    setView((current) => ({
+      ...current,
+      groupId:
+        current.groupId && destination ? destination.id : current.groupId,
+      folded: current.folded.filter((id) => id !== destination?.id),
+    }));
+    closeSheet();
+    toast.show(message);
+  }
+  function moveCurrent(command: MoveCommand) {
+    if (!menuGroup || !menuItem) return;
+    const id = menuItem.pane.id;
+    const source = menuGroup.id;
+    const options = readDeckSettings(host.id);
+    const keepEmptySource = options.emptySplitBehavior === "keep";
+    const newId = `group-mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    applyMenuEdit(
+      (current) => {
+        if (!current.groups.find((g) => g.id === source)?.tabIds.includes(id))
+          return current;
+        switch (command.kind) {
+          case "split":
+            return splitTab(current, id, source, command.edge, newId, {
+              keepEmptySource,
+              autoEqualize: options.autoEqualizeSplits,
+            });
+          case "reorder":
+            return moveTab(current, id, source, false, command.index);
+          case "move":
+            return moveTab(current, id, command.destination, false, undefined, {
+              keepEmptySource,
+            });
+        }
+      },
+      command.kind === "split" ? "已移至新分屏" : "已移动 Tab",
+    );
+  }
+  function setLayout(command: LayoutCommand) {
+    applyMenuEdit(
+      (current) => changeLayout(current, command, menuItem?.pane.id),
+      "已更新分屏排版",
+    );
+  }
+  function closeTabs(panes: Pane[], all: boolean) {
+    const ids = panes.map((p) => p.id);
+    const next = commit(
+      (current) =>
+        all
+          ? closeConfirmedTabs(current, ids)
+          : closeBoardTabs(current, ids, {
+              emptySplitBehavior: readDeckSettings(host.id).emptySplitBehavior,
+            }),
+      false,
+    );
+    if (!next) return;
+    setFileDrafts((current) => {
+      const remaining = { ...current };
+      for (const id of ids) {
+        const card = items.get(id)?.card;
+        if (card) delete remaining[mobileCardKey(card)];
+      }
+      return remaining;
+    });
+    if (all) {
+      setView(defaultHome);
+      setRemoved(null);
+      return closeDrawer();
+    }
+    if (parent) {
+      closeSheet();
+      return backToParent(parent);
+    }
+    if (activeAgentId && agentIndex >= 0) {
+      const neighbor = items.get(
+        agentTabs[agentIndex + 1] ?? agentTabs[agentIndex - 1],
+      );
+      if (neighbor?.card && next.panes.some((p) => p.id === neighbor.pane.id))
+        return openCard(neighbor.pane, neighbor.card);
+    }
+    closeDrawer();
+  }
+  function openMenuTerminal(terminalId: string) {
+    const workspace = directory.data?.workspaces.find(
+      (w) => w.id === menuItem?.pane.workspaceId,
+    );
+    if (!workspace || !menuGroup) return;
+    const card = cardForWorkspace(
+      workspace,
+      { kind: "terminal", terminalId },
+      directory.data?.terminals.find((t) => t.id === terminalId)?.name ??
+        "终端",
+    );
+    const pane = paneFromMobileCard(
+      card,
+      host.id,
+      `terminal-${Date.now().toString(36)}`,
+    );
+    const next = commit(
+      (current) => addPane(current, pane, { groupId: menuGroup.id }),
+      false,
+    );
+    if (!next) return;
+    const added = next.panes.find((p) => resourceKey(p) === resourceKey(pane));
+    if (added)
+      openCard(added, card, activeAgentId ? (activeCard ?? undefined) : parent);
+  }
+  const openWorkspace =
+    menuItem && navigation?.openWorkspace
+      ? () => {
+          closeDrawer();
+          navigation.openWorkspace({
+            workspaceId: menuItem.pane.workspaceId,
+            serverId: host.id,
+          });
         }
       : undefined;
-
-  const deckContent = (
-    <>
-      <View style={[s.pageInset, s.row, { minHeight: 52, paddingVertical: 4 }]}>
-        <DeckIcon size={28} color={colors.foreground} />
-        <View style={s.textColumn}>
-          <Text
-            accessibilityRole="header"
-            style={{
-              color: colors.foreground,
-              fontSize: 20,
-              fontWeight: "700",
-            }}
-          >
-            Deck
-          </Text>
-        </View>
-        <MobileAction
-          theme={theme}
-          label="添加"
-          icon="Plus"
-          primary
-          testID="mobile-deck-add"
-          disabled={!canEdit}
-          onPress={() => setSheet({ type: "add", groupId: board.groups[0].id })}
-        />
-      </View>
-      {board.groups.length > 1 && (
-        <MobileLayoutPreview board={board} theme={theme} />
-      )}
-      <View style={s.pageInset}>
-        <MobileCategories
-          values={categories}
-          selected={category}
-          onSelect={setCategory}
-          theme={theme}
-        />
-      </View>
-      {unavailable && (
-        <View style={s.pageInset}>
-          <MobileMessage theme={theme} error text={unavailable} />
-          {sync.status === "error" && (
-            <MobileAction
-              theme={theme}
-              label="重试"
-              onPress={() => void refreshBoardSync(host.id)}
-            />
-          )}
-        </View>
-      )}
-      <SectionList
-        sections={sections}
-        style={s.fill}
-        contentContainerStyle={[
-          s.pageInset,
-          { paddingTop: 2, paddingBottom: 16 },
-        ]}
-        stickySectionHeadersEnabled={false}
-        keyExtractor={({ pane }) => pane.id}
-        renderSectionHeader={({ section }) => (
-          <View style={[s.row, { paddingTop: 6, marginBottom: 4 }]}>
-            <Text
-              accessibilityRole="header"
-              testID={`mobile-split-${section.key}`}
-              style={[
-                s.caption,
-                { color: colors.foregroundMuted, flex: 1, fontWeight: "600" },
-              ]}
-            >
-              分屏 {section.index + 1}
-            </Text>
-            <Text style={[s.caption, { color: colors.foregroundMuted }]}>
-              {section.count ? `${section.data.length} 个 Tab` : "空分屏"}
-            </Text>
-          </View>
-        )}
-        renderItem={({ item: { pane, card }, section }) => {
-          const active = section.activeTabId === pane.id;
-          return card ? (
-            <ResourceCard
-              card={cardDetails(card, directory.data)}
-              dirty={!!fileDrafts[mobileCardKey(card)]}
-              active={active}
-              hostId={host.id}
-              theme={theme}
-              onPress={() => openCard(pane, card)}
-            />
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => openCard(pane, null)}
-              style={({ pressed }) => [
-                s.tile,
-                {
-                  marginBottom: 4,
-                  borderColor: active ? colors.accent : colors.border,
-                  backgroundColor: pressed ? colors.surface2 : colors.surface1,
-                },
-              ]}
-            >
-              <MobileResourceIcon
-                resource={paneIdentity(pane, directory.data)}
-                hostId={host.id}
-                theme={theme}
-              />
-              <View style={s.textColumn}>
-                <Text
-                  numberOfLines={1}
-                  style={[s.title, { color: colors.foreground }]}
-                >
-                  {pane.title}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  style={[s.caption, { color: colors.foregroundMuted }]}
-                >
-                  {pane.workspaceName}
-                </Text>
-              </View>
-              <Icon name="ChevronUp" size={15} color={colors.foregroundMuted} />
-            </Pressable>
-          );
-        }}
-        ListEmptyComponent={
-          !unavailable ? (
-            <MobileMessage
-              theme={theme}
-              text={
-                sync.status === "loading"
-                  ? "正在读取 Deck…"
-                  : !board.panes.length
-                    ? "点「添加」，选择已有资源放入 Deck。"
-                    : "这个分类还没有卡片。"
-              }
-            />
-          ) : null
-        }
-      />
-    </>
-  );
+  const originalAgent =
+    menuItem?.pane.target.kind === "agent"
+      ? menuItem.pane.target.agentId
+      : undefined;
+  function removeFromHome() {
+    if (!menuItem || !menuGroup) return;
+    const { pane } = menuItem;
+    if (commit((current) => removeTab(current, pane.id)))
+      setRemoved({
+        pane,
+        groupId: menuGroup.id,
+        index: menuGroup.tabIds.indexOf(pane.id),
+        active: menuGroup.activeTabId === pane.id,
+      });
+  }
+  function undoRemove() {
+    if (!removed) return;
+    const updated = commit(
+      (current) => restoreRemovedTab(current, removed),
+      false,
+    );
+    if (updated) {
+      setRemoved(null);
+      if (
+        !updated.panes.some((p) => resourceKey(p) === resourceKey(removed.pane))
+      )
+        toast.error("原分屏已关闭，无法撤销。");
+    }
+  }
 
   return (
     <View
@@ -565,47 +635,266 @@ function MobileHostDeck({
       testID="mobile-deck"
       style={[s.fill, { backgroundColor: colors.surface0 }]}
     >
-      <View style={[s.fill, resourceOpen && { display: "none" }]}>
-        {deckContent}
-      </View>
+      <MobileHome
+        board={board}
+        theme={theme}
+        hostId={host.id}
+        overlap={header.overlap}
+        hidden={resourceOpen}
+        loading={sync.status === "loading"}
+        canEdit={canEdit}
+        view={view}
+        result={result}
+        onView={setView}
+        onAdd={(groupId) => setSheet({ type: "add", groupId })}
+        onOpen={({ pane, card }) => openCard(pane, card)}
+        onMore={() =>
+          openGroupMenu(
+            board.groups.find((g) => g.id === (result.groupId ?? lastGroup)) ??
+              board.groups[0],
+          )
+        }
+        onActions={(id) => setSheet({ type: "card", id })}
+        onReview={reviewCards}
+        isDirty={({ card }) => !!card && !!fileDrafts[mobileCardKey(card)]}
+        error={
+          unavailable && (
+            <View style={s.pageInset}>
+              <MobileMessage theme={theme} error text={unavailable} />
+              {sync.status === "error" && (
+                <MobileAction
+                  theme={theme}
+                  label="重试"
+                  onPress={() => void refreshBoardSync(host.id)}
+                />
+              )}
+            </View>
+          )
+        }
+      />
+      {!drawer && !sheet && error && (
+        <MobileMessage theme={theme} error text={error} />
+      )}
+      {undoAvailable && !drawer && !sheet && (
+        <View
+          style={[
+            s.row,
+            {
+              position: "absolute",
+              bottom: 16,
+              left: 12,
+              right: 12,
+              backgroundColor: colors.surface0,
+              borderColor: colors.border,
+              borderWidth: 1,
+              borderRadius: 14,
+              paddingHorizontal: 12,
+              paddingVertical: 4,
+            },
+          ]}
+        >
+          <Text
+            accessibilityLiveRegion="polite"
+            numberOfLines={2}
+            style={[s.caption, { flex: 1, color: colors.foreground }]}
+          >
+            已从 Deck 移除，原资源保留
+          </Text>
+          <MobileAction
+            theme={theme}
+            label="撤销"
+            icon="Undo2"
+            disabled={!canEdit}
+            testID="mobile-undo-remove"
+            onPress={undoRemove}
+          />
+        </View>
+      )}
+      {menuGroup && !loadingWebBridge && (
+        <MobileMore
+          key={menuItem?.pane.id ?? menuGroup.id}
+          host={host}
+          layout={layout}
+          theme={theme}
+          board={board}
+          group={menuGroup}
+          item={menuItem}
+          workspace={directory.data?.workspaces.find(
+            (w) => w.id === menuItem?.pane.workspaceId,
+          )}
+          bridge={webBridge}
+          canEdit={canEdit}
+          error={error ?? unavailable}
+          titleOf={(pane) => items.get(pane.id)?.title || pane.title}
+          isDirty={(pane) => {
+            const card = items.get(pane.id)?.card;
+            return !!card && !!fileDrafts[mobileCardKey(card)];
+          }}
+          isRunning={(pane) => !!items.get(pane.id)?.card?.activity?.running}
+          onClose={closeSheet}
+          onGroups={
+            sheet?.type === "more" && board.groups.length > 1
+              ? openGroupMenu
+              : undefined
+          }
+          onOpen={
+            !resourceOpen && menuItem
+              ? () => openCard(menuItem.pane, menuItem.card)
+              : undefined
+          }
+          onOriginal={
+            originalAgent && openAgent
+              ? () => {
+                  closeDrawer();
+                  openAgent({ agentId: originalAgent, serverId: host.id });
+                }
+              : openWorkspace
+          }
+          onWorkspace={openWorkspace}
+          onSwitch={
+            agentTabs.length ? () => setSheet({ type: "agents" }) : undefined
+          }
+          onResources={
+            cards.some((c) => c.target.kind !== "agent")
+              ? () => setSheet({ type: "resources" })
+              : undefined
+          }
+          onAdd={() => setSheet({ type: "add", groupId: menuGroup.id })}
+          onRemove={
+            resourceOpen && savedTab
+              ? () => removeCard(savedTab.pane.id)
+              : removeFromHome
+          }
+          liveTerminalIds={directory.data?.terminals.map((t) => t.id) ?? []}
+          onTerminal={openMenuTerminal}
+          onMove={moveCurrent}
+          onLayout={setLayout}
+          onCloseTabs={closeTabs}
+          onCloseEmpty={() =>
+            applyMenuEdit(
+              (current) => removeEmptyGroup(current, menuGroup.id),
+              "已关闭空分屏",
+            )
+          }
+        />
+      )}
+      {!loadingWebBridge &&
+        (sheet?.type === "agents" || sheet?.type === "resources") && (
+          <MobileSheet
+            title={sheet.type === "agents" ? "切换 Agent" : "Deck 资源"}
+            onClose={closeSheet}
+            expanded={false}
+          >
+            <ScrollView
+              style={s.fill}
+              contentContainerStyle={[s.pageInset, { paddingBottom: 16 }]}
+              keyboardShouldPersistTaps="handled"
+            >
+              {board.groups.map((group, i) => {
+                const resources = group.tabIds.flatMap((id) => {
+                  const entry = items.get(id);
+                  if (
+                    !entry?.card ||
+                    (entry.card.target.kind === "agent") !==
+                      (sheet.type === "agents")
+                  )
+                    return [];
+                  const { pane, card } = entry;
+                  return [
+                    <ResourceCard
+                      key={id}
+                      hostId={host.id}
+                      theme={theme}
+                      card={card}
+                      dirty={!!fileDrafts[mobileCardKey(card)]}
+                      active={id === savedTab?.pane.id}
+                      onPress={() =>
+                        card.target.kind === "agent"
+                          ? selectAgent(id)
+                          : openCard(
+                              pane,
+                              card,
+                              activeAgentId
+                                ? (activeCard ?? undefined)
+                                : parent,
+                            )
+                      }
+                    />,
+                  ];
+                });
+                if (!resources.length) return null;
+                return (
+                  <View key={group.id}>
+                    <Text
+                      style={[
+                        s.caption,
+                        {
+                          fontWeight: "600",
+                          color: colors.foregroundMuted,
+                          paddingVertical: 8,
+                        },
+                      ]}
+                    >
+                      {sheet.type === "resources" ? "Deck 资源 · " : ""}分屏{" "}
+                      {i + 1}
+                    </Text>
+                    {resources}
+                  </View>
+                );
+              })}
+              <MobileAction
+                theme={theme}
+                label="添加到 Deck"
+                icon="Plus"
+                disabled={!canEdit}
+                testID="mobile-agent-add"
+                onPress={() =>
+                  setSheet({
+                    type: "add",
+                    groupId:
+                      activeGroup?.id ?? result.groupId ?? board.groups[0].id,
+                  })
+                }
+              />
+              {error && <MobileMessage theme={theme} error text={error} />}
+            </ScrollView>
+          </MobileSheet>
+        )}
       {(drawer || sheet) && loadingWebBridge && (
         <MobileMessage theme={theme} text="正在打开抽屉…" />
       )}
-      {sheet?.type === "add" && !loadingWebBridge && (
-        <MobileSheet
-          title="添加到 Deck"
-          expanded={expandedWebPicker}
+      {addGroup && !loadingWebBridge && (
+        <MobilePicker
+          theme={theme}
+          hostId={host.id}
+          directory={directory.data}
+          directoryError={directory.error?.message ?? null}
+          initialKind={activeAgentId ? "agent" : (view.kind ?? "agent")}
+          cards={cards}
+          saving={!canEdit}
+          error={error ?? unavailable}
+          onAdd={addCards}
+          onCreated={(card) => addCards([card], true)}
           onClose={closeSheet}
-          icon={<Icon name="Plus" size={19} color={colors.accent} />}
-        >
-          {splitOptions.length > 1 && (
-            <View style={s.pageInset}>
+          expanded={expandedWebPicker}
+          defaultWorkspaceId={addContext?.workspaceId}
+          defaultAgentId={
+            addContext?.target.kind === "agent"
+              ? addContext.target.agentId
+              : undefined
+          }
+          destination={
+            splitOptions.length > 1 && (
               <SplitPicker
                 label="添加到分屏"
                 theme={theme}
-                value={
-                  splitOptions.find(({ value }) => value === sheet.groupId)
-                    ?.value ?? splitOptions[0].value
-                }
+                value={addGroup.id}
                 options={splitOptions}
                 onSelect={(groupId) => setSheet({ type: "add", groupId })}
               />
-            </View>
-          )}
-          <MobilePicker
-            theme={theme}
-            hostId={host.id}
-            directory={directory.data}
-            directoryError={directory.error?.message ?? null}
-            initialKind={
-              activeAgentId || category === "all" ? "agent" : category
-            }
-            cards={cards}
-            saving={!canEdit}
-            error={error ?? unavailable}
-            onAdd={addCards}
-          />
-        </MobileSheet>
+            )
+          }
+        />
       )}
       {drawer?.type === "unavailable" && !loadingWebBridge && (
         <MobileSheet
@@ -672,6 +961,12 @@ function MobileHostDeck({
               count={agentTabs.length}
               onClose={closeDrawer}
               onBack={parent ? back : undefined}
+              review={
+                step && {
+                  last: !step.remaining.length,
+                  next: () => reviewCards(step.remaining),
+                }
+              }
               onSwitch={() => setSheet({ type: "agents" })}
               onActions={() => setSheet({ type: "actions" })}
             />
@@ -683,120 +978,9 @@ function MobileHostDeck({
               theme={theme}
               onClose={closeDrawer}
               onBack={parent ? back : undefined}
-              onRemove={removeCurrent}
-              move={moveCurrent}
+              onActions={() => setSheet({ type: "actions" })}
             />
           )}
-          {activeAgentId &&
-            (sheet?.type === "agents" || sheet?.type === "actions") && (
-              <MobileSheet
-                title={
-                  sheet.type === "agents" ? "切换 Agent" : activeCard.title
-                }
-                icon={
-                  sheet.type === "actions" ? (
-                    <MobileResourceIcon
-                      resource={activeCard}
-                      hostId={host.id}
-                      theme={theme}
-                      size={26}
-                    />
-                  ) : undefined
-                }
-                onClose={closeSheet}
-                expanded={false}
-              >
-                <ScrollView
-                  style={s.fill}
-                  contentContainerStyle={[s.pageInset, { paddingBottom: 16 }]}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {sheet.type === "actions" && (
-                    <View style={{ gap: 6, paddingBottom: 8 }}>
-                      <SourceLine
-                        {...activeCard}
-                        detail={activeCard.detail}
-                        theme={theme}
-                      />
-                      <MobileAction
-                        theme={theme}
-                        icon="MessagesSquare"
-                        label="切换 Agent"
-                        onPress={() => setSheet({ type: "agents" })}
-                      />
-                    </View>
-                  )}
-                  {board.groups.map((group, i) => {
-                    const resources = group.tabIds.flatMap((id) => {
-                      const entry = items.get(id);
-                      if (
-                        !entry?.card ||
-                        (entry.card.target.kind === "agent") !==
-                          (sheet.type === "agents")
-                      )
-                        return [];
-                      const { pane, card } = entry;
-                      return [
-                        <ResourceCard
-                          key={id}
-                          hostId={host.id}
-                          theme={theme}
-                          card={cardDetails(card, directory.data)}
-                          dirty={!!fileDrafts[mobileCardKey(card)]}
-                          active={id === savedTab?.pane.id}
-                          onPress={() =>
-                            card.target.kind === "agent"
-                              ? selectAgent(id)
-                              : openCard(pane, card, activeCard)
-                          }
-                        />,
-                      ];
-                    });
-                    if (!resources.length) return null;
-                    return (
-                      <View key={group.id}>
-                        <Text
-                          style={[
-                            s.caption,
-                            {
-                              fontWeight: "600",
-                              color: colors.foregroundMuted,
-                              paddingVertical: 8,
-                            },
-                          ]}
-                        >
-                          {sheet.type === "actions" ? "Deck 资源 · " : ""}分屏{" "}
-                          {i + 1}
-                        </Text>
-                        {resources}
-                      </View>
-                    );
-                  })}
-                  <MobileAction
-                    theme={theme}
-                    label="添加到 Deck"
-                    icon="Plus"
-                    disabled={!canEdit}
-                    testID="mobile-agent-add"
-                    onPress={() =>
-                      setSheet({
-                        type: "add",
-                        groupId: activeGroup?.id ?? board.groups[0].id,
-                      })
-                    }
-                  />
-                  {sheet.type === "actions" && (
-                    <ResourceActions
-                      theme={theme}
-                      onOpenOriginal={openOriginal}
-                      onRemove={removeCurrent}
-                      move={moveCurrent}
-                    />
-                  )}
-                  {error && <MobileMessage theme={theme} error text={error} />}
-                </ScrollView>
-              </MobileSheet>
-            )}
           {error && <MobileMessage theme={theme} error text={error} />}
           <View key={activeAgentId ? "agents" : activeKey} style={s.fill}>
             {activeAgentId && (
@@ -932,127 +1116,21 @@ function SplitPicker({
   );
 }
 
-function MobileLayoutPreview({
-  board,
-  theme: { colors },
-}: {
-  board: Board;
-  theme: MobileTheme;
-}) {
-  const [width, setWidth] = useState(0);
-  const height = 56;
-  const { rects } = boardGeometry(board, width, height);
-  return (
-    <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={`桌面分屏布局，共 ${board.groups.length} 个分屏`}
-      testID="mobile-split-layout"
-      onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
-      style={{ height, marginHorizontal: 12, marginBottom: 6 }}
-    >
-      {width > 0 &&
-        board.groups.map((group, index) => {
-          const rect = rects.get(group.id)!;
-          return (
-            <View
-              key={group.id}
-              style={{
-                position: "absolute",
-                left: rect.left + 2,
-                top: rect.top + 2,
-                width: Math.max(0, rect.width - 4),
-                height: Math.max(0, rect.height - 4),
-                borderRadius: 5,
-                borderWidth: 1,
-                borderColor: colors.border,
-                backgroundColor: colors.surface1,
-                alignItems: "center",
-                justifyContent: "center",
-                overflow: "hidden",
-              }}
-            >
-              {rect.width >= 24 && rect.height >= 18 && (
-                <Text style={{ color: colors.foregroundMuted, fontSize: 11 }}>
-                  {index + 1}
-                </Text>
-              )}
-            </View>
-          );
-        })}
-    </View>
-  );
-}
-
-type ResourceActionProps = {
-  theme: MobileTheme;
-  onOpenOriginal?(): void;
-  onRemove?(): void;
-  move?: {
-    groupId: string;
-    options: SplitOption[];
-    select(groupId: string): void;
-  };
-};
-
-function ResourceActions({
-  theme,
-  onOpenOriginal,
-  onRemove,
-  move,
-}: ResourceActionProps) {
-  return (
-    <>
-      <View style={[s.row, { justifyContent: "flex-end", flexWrap: "wrap" }]}>
-        {onOpenOriginal && (
-          <MobileAction
-            theme={theme}
-            label="打开原会话"
-            icon="ArrowUpRight"
-            quiet
-            testID="mobile-open-original-agent"
-            onPress={onOpenOriginal}
-          />
-        )}
-        {onRemove && (
-          <MobileAction
-            theme={theme}
-            label="移除卡片"
-            icon="Trash2"
-            quiet
-            testID="mobile-remove-card"
-            onPress={onRemove}
-          />
-        )}
-      </View>
-      {move && (
-        <SplitPicker
-          label="移到分屏"
-          theme={theme}
-          value={move.groupId}
-          options={move.options}
-          onSelect={move.select}
-        />
-      )}
-    </>
-  );
-}
-
 function ResourceDrawerHeader({
   hostId,
   card,
   theme,
-  onRemove,
-  move,
+  onActions,
   onBack,
   onClose,
-}: Omit<ResourceActionProps, "onOpenOriginal"> & {
+}: {
   hostId: string;
   card: CardDetails;
+  theme: MobileTheme;
+  onActions(): void;
   onBack?(): void;
   onClose(): void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const { colors } = theme;
 
   return (
@@ -1091,16 +1169,13 @@ function ResourceDrawerHeader({
             detail={card.target.kind === "browser" ? undefined : card.detail}
           />
         </View>
-        {(onRemove || move) && (
-          <MobileIconAction
-            theme={theme}
-            label="卡片操作"
-            icon="Ellipsis"
-            expanded={expanded}
-            testID="mobile-card-actions"
-            onPress={() => setExpanded((current) => !current)}
-          />
-        )}
+        <MobileIconAction
+          theme={theme}
+          label="更多操作"
+          icon="Ellipsis"
+          testID="mobile-card-actions"
+          onPress={onActions}
+        />
         <MobileIconAction
           theme={theme}
           label="关闭抽屉"
@@ -1109,9 +1184,6 @@ function ResourceDrawerHeader({
           onPress={onClose}
         />
       </View>
-      {expanded && (
-        <ResourceActions theme={theme} onRemove={onRemove} move={move} />
-      )}
     </View>
   );
 }
