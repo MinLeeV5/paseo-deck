@@ -114,6 +114,19 @@ export interface NativeBridge
     ForkNavigationBridge,
     Partial<BrowserTabSources> {
   supportsMobileSheetLayout: boolean;
+  getPluginRegistry?(): {
+    getSnapshot(): readonly {
+      id: string;
+      serverId: string;
+      workspacePanels: readonly {
+        id: string;
+        context: "workspace" | "agent";
+        paramsSchema?: unknown;
+        identity?: unknown;
+        locations?: readonly string[];
+      }[];
+    }[];
+  };
   WorkspaceTabPresentationResolver: ComponentType<{
     tab: NativePaneInput["tab"];
     workspace: NativeWorkspaceRef;

@@ -98,6 +98,9 @@ export const optionalNativeExports = [
   "useBrowserStore",
   "useWorkspaceLayoutStore",
   "collectAllTabs",
+  "collectAllPanes",
+  "selectExplorerSidebarPaneId",
+  "getPluginRegistry",
   "buildWorkspaceTabPersistenceKey",
   "openUrlInWorkspaceBrowser",
   "navigateToWorkspace",
@@ -108,6 +111,7 @@ export const optionalNativeExports = [
 // 0.16 shares the overlay registry across web and hardware keyboards. Keep
 // Deck's bridge key stable while reading the export supplied by each build.
 function nativeExportNames(name: string): readonly string[] {
+  if (name === "getPluginRegistry") return ["pluginRegistry"];
   return name === "hasActiveWebOverlay"
     ? ["hasActiveOverlay", "hasActiveWebOverlay"]
     : [name];
@@ -117,6 +121,16 @@ export function readNativeExport(
   module: Record<string, unknown>,
   name: string,
 ): unknown {
+  if (name === "getPluginRegistry") {
+    // The web loader admits callable exports. Read the registry lazily
+    // without requiring a React tree or loading individual plugin panels.
+    const registry = module.pluginRegistry as
+      | { getSnapshot?: unknown }
+      | undefined;
+    return typeof registry?.getSnapshot === "function"
+      ? () => registry
+      : undefined;
+  }
   for (const candidate of nativeExportNames(name)) {
     if (module[candidate] !== undefined) return module[candidate];
   }

@@ -1,5 +1,12 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { z } from "zod";
+import type { NativeBridge } from "./native-types";
+import {
+  nativePanel,
+  safeWorkspaceTab,
+  supplementWorkspaceTab,
+} from "./workspace-target.ts";
+import { workspaceLayoutStore } from "./browser-tabs.ts";
 
 const id = z.string().refine((value) => !!value.trim());
 const tabSchema = z.object({
@@ -22,7 +29,9 @@ const snapshotSchema = z.object({
   focusedTabId: id.nullable(),
 });
 
-export type RawTab = z.infer<typeof tabSchema>;
+export type RawTab = z.infer<typeof tabSchema> & {
+  registeredContext?: "workspace" | "agent";
+};
 type MainTabs =
   | { status: "ready"; tabs: RawTab[]; focusedTabId: string | null }
   | { status: "pending" | "invalid" };
@@ -88,10 +97,92 @@ type Runtime = PluginClientContext & {
 };
 const noop = () => {};
 
+function nativeLayout(
+  bridge: NativeBridge | undefined,
+  serverId: string,
+  workspaceId: string,
+) {
+  const store = workspaceLayoutStore(bridge);
+  const persist = store?.persist;
+  const panesFor = bridge?.collectAllPanes;
+  const explorerFor = bridge?.selectExplorerSidebarPaneId;
+  if (
+    !store ||
+    typeof persist?.hasHydrated !== "function" ||
+    !panesFor ||
+    !explorerFor
+  )
+    return;
+  const key = bridge?.buildWorkspaceTabPersistenceKey?.({
+    serverId,
+    workspaceId,
+  });
+  if (!key) return;
+  const current = () => {
+    try {
+      return store.getState().layoutByWorkspace[key];
+    } catch {
+      return undefined;
+    }
+  };
+  return {
+    workspaceId,
+    current,
+    get() {
+      if (!persist.hasHydrated()) return null;
+      const state = store.getState();
+      const layout = state.layoutByWorkspace[key];
+      if (!layout) return null;
+      const explorer = explorerFor(state, key);
+      if (explorer === undefined)
+        throw new Error("Missing pane classification");
+      const panes = panesFor(layout.root);
+      return {
+        panes: panes.map((p) => ({
+          id: p.id,
+          kind: p.id === explorer ? "explorer" : "main",
+          tabIds: p.tabIds,
+          activeTabId: p.focusedTabId,
+        })),
+        tabs: panes.flatMap((p) =>
+          p.tabs.map((t) => ({
+            id: t.tabId,
+            paneId: p.id,
+            ...nativePanel(t.target),
+          })),
+        ),
+        focusedTabId:
+          panes.find((p) => p.id === layout.focusedPaneId)?.focusedTabId ??
+          null,
+      };
+    },
+    subscribe(listener: () => void) {
+      const stop = store.subscribe((state, previous) => {
+        if (state.layoutByWorkspace[key] !== previous.layoutByWorkspace[key])
+          listener();
+      });
+      if (typeof stop !== "function")
+        throw new Error("Invalid native subscription");
+      let done: (() => void) | undefined;
+      try {
+        done = persist.onFinishHydration?.(listener);
+      } catch (error) {
+        stop();
+        throw error;
+      }
+      return () => {
+        stop();
+        done?.();
+      };
+    },
+  };
+}
+
 export function openSource(
   client: PluginClientContext,
   hostId: string,
   workspaceId: string,
+  bridge?: NativeBridge,
 ): WorkspaceLayoutSource {
   const runtime: Runtime = client;
   const { paseo, hosts } = runtime;
@@ -101,6 +192,13 @@ export function openSource(
   } catch {
     // A throwing or half-implemented host API is not a usable live feed.
   }
+  let native: ReturnType<typeof nativeLayout>;
+  try {
+    native = nativeLayout(bridge, hostId, workspaceId);
+  } catch {
+    // An optional store must not block the public API.
+  }
+  if (!layout?.get || !layout.subscribe) layout = native;
   if (
     !layout ||
     typeof layout.get !== "function" ||
@@ -116,6 +214,7 @@ export function openSource(
     };
   }
   const source = layout;
+  const supplemental = source !== native ? native : undefined;
   function unavailable(): WorkspaceSnapshot | null {
     if (
       runtime.lifetimeSignal?.aborted ||
@@ -133,7 +232,12 @@ export function openSource(
   let failed = false;
   function subscribe(listener: () => void) {
     let active = true;
-    const notify = () => (active ? listener() : undefined);
+    let lastLayout: unknown;
+    const notify = () => {
+      if (!active) return;
+      lastLayout = supplemental?.current();
+      return listener();
+    };
     const connectionChanged = () => {
       if (!active) return;
       session++;
@@ -154,10 +258,24 @@ export function openSource(
     } catch {
       failed = true;
     }
+    if (supplemental && !failed) {
+      try {
+        stops.push(
+          supplemental.subscribe(() => {
+            // The public notification normally arrives first. Diff focus and
+            // draft changes may only be observable through the native store.
+            if (supplemental.current() !== lastLayout) notify();
+          }),
+        );
+      } catch {
+        // Public subscriptions remain authoritative.
+      }
+    }
     function release() {
       if (!active) return;
       active = false;
       subscribers--;
+      if (!subscribers) session++;
       for (const stop of stops) stop();
     }
     if (failed) release();
@@ -177,7 +295,7 @@ export function openSource(
         const started = session;
         const [confirmed, directory] = await Promise.all([
           handle.refresh(),
-          confirmedSession === started ? undefined : paseo.hosts?.list(),
+          confirmedSession === started ? undefined : paseo.hosts?.list?.(),
         ]);
         const after = unavailable();
         if (after) return after;
@@ -186,7 +304,7 @@ export function openSource(
           (directory && directory.self.serverId !== hostId)
         )
           return { status: "invalid" };
-        confirmedSession = started;
+        if (directory) confirmedSession = started;
         if (!confirmed || confirmed.archivingAt) return { status: "pending" };
         if (
           handle.id !== workspaceId ||
@@ -194,8 +312,36 @@ export function openSource(
           ("hostId" in confirmed && confirmed.hostId !== hostId)
         )
           return { status: "invalid" };
+        if (
+          confirmedSession !== started &&
+          !("hostId" in confirmed) &&
+          hosts.getSnapshot().filter((host) => host.status === "online")
+            .length !== 1
+        )
+          return { status: "unsupported" };
         const snapshot = source.get();
-        return unavailable() ?? readMainTabs(snapshot, true);
+        const result = unavailable() ?? readMainTabs(snapshot, true);
+        if (result.status !== "ready") return result;
+        const extras = new Map<string, RawTab>();
+        if (supplemental) {
+          try {
+            const local = readMainTabs(supplemental.get(), true);
+            if (local.status === "ready")
+              for (const tab of local.tabs) extras.set(tab.id, tab);
+          } catch {
+            // Public panels are still usable when optional recovery fails.
+          }
+        }
+        return {
+          ...result,
+          tabs: result.tabs.map((tab) =>
+            safeWorkspaceTab(
+              supplementWorkspaceTab(tab, extras.get(tab.id)),
+              hostId,
+              bridge,
+            ),
+          ),
+        };
       } catch {
         return { status: "invalid" };
       } finally {

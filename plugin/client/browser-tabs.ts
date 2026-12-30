@@ -10,7 +10,7 @@ type BrowserState = {
   browsersById: Record<string, BrowserRecord | undefined>;
   removeBrowser(browserId: string): void;
 };
-type WorkspaceLayout = { root: unknown };
+type WorkspaceLayout = { root: unknown; focusedPaneId?: string | null };
 type WorkspaceLayoutState = {
   layoutByWorkspace: Record<string, WorkspaceLayout | undefined>;
   focusRequest?: { workspaceKey: string; tabId: string } | null;
@@ -33,7 +33,22 @@ export type BrowserTabSources = {
       onFinishHydration(listener: (state: BrowserState) => void): () => void;
     };
   };
-  useWorkspaceLayoutStore: NativeStore<WorkspaceLayoutState>;
+  useWorkspaceLayoutStore: NativeStore<WorkspaceLayoutState> & {
+    persist?: {
+      hasHydrated(): boolean;
+      onFinishHydration?(listener: () => void): () => void;
+    };
+  };
+  collectAllPanes?(root: unknown): {
+    id: string;
+    tabIds: string[];
+    focusedTabId: string | null;
+    tabs: { tabId: string; target: unknown }[];
+  }[];
+  selectExplorerSidebarPaneId?(
+    state: WorkspaceLayoutState,
+    workspaceKey: string,
+  ): string | null;
   collectAllTabs(root: unknown): { tabId: string; target: Target }[];
   buildWorkspaceTabPersistenceKey(input: {
     serverId: string;
@@ -44,6 +59,18 @@ export type BrowserTabSources = {
 export type BrowserTabBridge = BrowserTabSources & {
   createWorkspaceBrowser(): { browserId: string };
 };
+
+export function workspaceLayoutStore(
+  bridge: Partial<BrowserTabSources> | undefined,
+) {
+  const store = bridge?.useWorkspaceLayoutStore;
+  if (
+    typeof store?.getState === "function" &&
+    typeof store.subscribe === "function" &&
+    typeof bridge?.buildWorkspaceTabPersistenceKey === "function"
+  )
+    return store;
+}
 
 export function browserTabBridge(
   bridge:
@@ -57,16 +84,16 @@ export function browserTabBridge(
   const {
     createWorkspaceBrowser,
     useBrowserStore,
-    useWorkspaceLayoutStore,
     collectAllTabs,
     buildWorkspaceTabPersistenceKey,
   } = bridge;
+  const useWorkspaceLayoutStore = workspaceLayoutStore(bridge);
   if (
     !createWorkspaceBrowser ||
     !collectAllTabs ||
     !buildWorkspaceTabPersistenceKey ||
     !useBrowserStore?.subscribe ||
-    !useWorkspaceLayoutStore?.subscribe
+    !useWorkspaceLayoutStore
   )
     return;
 

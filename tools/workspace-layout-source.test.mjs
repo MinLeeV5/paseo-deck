@@ -272,3 +272,20 @@ test("a disconnected session cannot resume an old read even after a rapid reconn
   assert.deepEqual(await source.get(), { status: "invalid" });
   stop();
 });
+
+test("two online hosts require positive scope evidence and a released source rechecks it", async () => {
+  const f = sourceFixture();
+  f.client.hosts.getSnapshot = () => [
+    { serverId: "h", status: "online" },
+    { serverId: "other", status: "online" },
+  ];
+  assert.deepEqual(await f.open().get(), { status: "unsupported" });
+  let host = "h";
+  f.client.paseo.hosts = { list: async () => ({ self: { serverId: host } }) };
+  const source = f.open();
+  const stop = source.subscribe(() => {});
+  assert.equal((await source.get()).status, "ready");
+  stop();
+  host = "other";
+  assert.deepEqual(await source.get(), { status: "invalid" });
+});
