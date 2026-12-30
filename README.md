@@ -132,7 +132,9 @@ To share a desktop browser page, choose **同步此网页链接** in its Deck Ta
 
 ## Add from native Paseo pages
 
-On Paseo **0.16.0+**, use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add the active Agent to the current split.
+The Agent composer shows an **加入 Deck** (Add to Deck) pill on desktop and mobile (mobile requires Paseo **0.20.0+**); it stays hidden for Agents already in Deck. Tapping it adds the current conversation to Deck and follows your setting to switch to the new Tab (on mobile, opening that Agent's Deck drawer) or stay on the page silently.
+
+On Paseo **0.16.0+**, you can also use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add the active Agent to the current split.
 
 The native **New workspace** page has a **Deck** option, off by default. Choose a destination to add its first Agent automatically once creation succeeds. The workspace sidebar's **Deck badge** shows its split numbers (for example, `Deck 3` or `Deck 1, 3`) and follows dragged Tabs immediately. The layout is saved even before Deck is opened.
 

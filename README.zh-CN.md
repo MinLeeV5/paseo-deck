@@ -132,7 +132,9 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 
 ## 从原生页面加入 Deck
 
-在 Paseo **0.16.0+** 中，打开 Command Center 并选择 **将当前 Agent 加入 Deck**，即可将当前会话添加到当前分屏。
+在桌面端和移动端的 Agent 输入框上方都提供「加入 Deck」气泡（移动端需要 Paseo **0.20.0+**）；已加入 Deck 的 Agent 不显示该气泡。点击后会把当前会话加入 Deck，并按设置立即切换到对应 Tab（移动端直接进入该 Agent 的 Deck 抽屉）或在原页面静默加入。
+
+在 Paseo **0.16.0+** 中，也可以打开 Command Center 并选择 **将当前 Agent 加入 Deck**，将当前会话添加到当前分屏。
 
 原生 **新建 workspace** 页面提供 **Deck** 选项。选择目标分屏后，首个 Agent 创建成功时会自动加入 Deck。工作区侧栏的 **Deck 标识**显示所在分屏编号，例如 `Deck 3` 或 `Deck 1, 3`，拖动 Tab 后立即更新。布局在 Deck 未打开时也会保存。
 

@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -111,6 +112,7 @@ function MobileHostDeck({
   theme,
   navigation,
   layout,
+  params = {},
 }: PluginScreenProps) {
   const { colors } = theme;
   const toast = useToast();
@@ -361,6 +363,19 @@ function MobileHostDeck({
         : { type: "unavailable", pane },
     );
   }
+
+  // Native joins open this screen with the new Tab, matching the desktop board's
+  // focus behavior. Wait for both the request and the shared board to arrive.
+  const handledEntry = useRef("");
+  useEffect(() => {
+    if (!params.tabId) return;
+    const entry = `tab:${params.tabId}:${params.request ?? ""}`;
+    if (handledEntry.current === entry) return;
+    const item = items.get(params.tabId);
+    if (!item?.card) return;
+    handledEntry.current = entry;
+    openCard(item.pane, item.card);
+  }, [params.tabId, params.request, items]);
 
   // A review is a snapshot. New requests stay on the overview until the next
   // pass, and swiping normally leaves review mode. Only Paseo handles approval.
