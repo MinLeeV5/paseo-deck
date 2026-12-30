@@ -98,6 +98,18 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 
 ![Project 和 Workspace 树及所选工作区的 Agent](assets/add-tab.png)
 
+## 将整个工作区加入独立分屏
+
+只想关注一个会话时，在 Agent 页点 **加入 Deck** 即可。要跟随整个工作区，在 Deck 自由分屏点 **＋**，对工作区行点 **···**、右键或按 **Shift+F10**，选择 **将整个工作区加入 Deck**。支持的宿主也会提供 **将当前工作区加入 Deck** 命令。
+
+预览会列出目标分屏和新增、定位、占位数量。确认后，原工作区各分屏的已打开主区标签按顺序汇入一条 Tab 栏。历史会话不会批量打开。已有的独立 Tab 默认留在原处，点 **↗ Deck 1** 可跳转。勾选 **将这个工作区已打开的独立标签一起移入** 可保留原 Tab 并移到新分屏。重复加入会定位到现有绑定。
+
+- 新开的标签追加到末尾，保持 Deck 的当前选中项和手动排序。绑定分屏的 **＋** 只选本工作区的资源，跨工作区添加可用 **··· → 添加到自由分屏**。
+- 点跟随标签的关闭键会在 Deck 隐藏它。用 **分屏操作 → 显示隐藏标签** 恢复。来源关闭后再打开的标签会重新出现。拖到自由分屏的标签会作为手动项保留。
+- **分屏操作 → 从 Deck 移除工作区** 会确认并移除跟随项，保留手动项。原工作区里的会话和终端继续运行。远端移除时，本机有未保存内容可用 **继续编辑** 找回。请在刷新或退出应用前保存，临时编辑器只保留在本次运行中。
+- 发起绑定的设备负责跟随。共享开启时其他设备使用最近同步的布局。来源离线或尚未就绪时保留上次结果，恢复后重试。草稿正文、未保存编辑和浏览器会话留在本机。其他设备可看到占位或返回原工作区。
+- 发起绑定需要可靠的工作区布局读取、变更订阅和跨窗口锁。缺少这些能力时仍可单独加入资源。移动端可查看和管理已有绑定。切换来源设备时，先解绑再从新设备加入。
+
 ## 移动 Deck
 
 在 iOS、Android 或窄屏触控浏览器的 Paseo 侧栏打开 **Paseo Deck**。首页沿用桌面分屏和 Tab 顺序，左侧绿线标出各分屏的当前 Tab。点 **Deck** 查看布局并定位分屏，点分屏名折叠或展开。折叠、搜索和筛选只影响本机总览。
@@ -128,9 +140,9 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 
 ## 从原生页面加入 Deck
 
-在 Paseo **0.16.0+** 中，打开 Command Center 并选择 **将当前 Agent 加入 Deck**，即可将当前会话添加到当前分屏。
+在 Paseo **0.16.0+** 中，打开 Command Center 并选择 **将当前 Agent 加入 Deck**，沿用单个会话的分屏与跳转偏好。
 
-原生 **新建 workspace** 页面提供 **Deck** 选项。选择目标分屏后，首个 Agent 创建成功时会自动加入 Deck。工作区侧栏的 **Deck 标识**显示所在分屏编号，例如 `Deck 3` 或 `Deck 1, 3`，拖动 Tab 后立即更新。布局在 Deck 未打开时也会保存。
+原生 **新建 workspace** 页面提供 **Deck** 选项。可选择不添加、自动或指定位置加入首个 Agent，也可以选择 **整个工作区（独立分屏）**。工作区创建后即可绑定，首个 Agent 打开时自动跟随。工作区侧栏的 **Deck 标识**显示所在分屏编号，例如 `Deck 3` 或 `Deck 1, 3`，拖动 Tab 后立即更新。布局在 Deck 未打开时也会保存。
 
 新 workspace 名称留空时，发送首条消息后会采用首个 Agent 的会话标题；已加入 Deck、仍保留默认名称的 workspace 也会自动补齐。生成的标题会继续同步，直到你手动重命名 workspace。
 
@@ -174,9 +186,9 @@ _松手后，左侧草稿保留，右侧上方是 Backend README，下方是 Fro
 | 四分屏（横向） | 四列       |
 | 四宫格         | 2 × 2 网格 |
 
-自动排版会重新分配已有 Tab，保留内容实例，需要时创建空分屏。菜单还提供上下排列与均分。
+自动排版会重新分配自由分屏的 Tab，保留绑定分屏及其内容。格数不足时不会覆盖已有分屏。空绑定仍占用一个位置，8 屏已满时需腾出一个自由分屏。菜单还提供上下排列与均分。
 
-关闭 Tab 只移除展示，保留 Agent 和终端。关闭运行中或启动中的 Agent Tab 时会二次确认，确认后 Agent 仍会继续运行。**关闭所有 Tab** 作用于整个工作台，先确认运行中的 Tab，再检查未保存内容；取消任意确认会保留整批 Tab。Tab 右键菜单按资源类型提供重命名、复制、重新加载、关闭左侧 / 右侧 / 其它标签等操作，其中批量关闭只作用于被右键 Tab 所在组。Agent Tab 还提供 **归档 Agent**：确认后归档该 Agent，并关闭它在工作台中的所有标签页；运行中的任务会停止。
+手动 Tab 默认只移除展示，保留 Agent 和终端，具体行为可在设置中调整。关闭运行中或启动中的 Agent Tab 时会二次确认，确认后 Agent 仍会继续运行。**关闭所有 Tab** 作用于整个工作台，先确认运行中的 Tab，再检查未保存内容；取消任意确认会保留整批 Tab。Tab 右键菜单按资源类型提供重命名、复制、重新加载、关闭左侧 / 右侧 / 其它标签等操作，其中批量关闭只作用于被右键 Tab 所在组。Agent Tab 还提供 **归档 Agent**：确认后归档该 Agent，并关闭它在工作台中的所有标签页；运行中的任务会停止。
 
 ## 使用工作区操作
 
@@ -230,6 +242,8 @@ Paseo 0.20 起，可在 **设置 → 快捷键 → Paseo Deck** 自定义这两�
 
 ## 支持范围与兼容性
 
+工作区绑定使用 Board v3。旧布局的标签按手动项迁移。共享布局和本机独立布局分别保存。连接同一主机的客户端应一起升级，旧版本写入会被拒绝。参见[工作区绑定验收记录](docs/superpowers/plans/2026-12-30-workspace-deck-results.md)。
+
 - 同一所选主机内跨工作区，最多 **8 个分屏**，资源 Tab 数量不限。添加面板读取最多 200 个 Agent 和 200 个工作区。
 - 桌面分屏已实测配套的 **0.13.0、0.14.0、0.15.4** daemon 与客户端，含 macOS 上的 0.15.4 Electron 应用。
 - **0.16.0** 已通过完整桥接解析、插件编译、Web 原生 Agent 面板与菜单快捷键拦截验证；适配变化、可新增能力与验收边界见 [兼容评估](COMPATIBILITY-0.16.md)。
@@ -264,6 +278,6 @@ npm run install:plugin
 
 干净构建测试将插件复制到不含 `node_modules` 的目录，再用已安装的 Paseo 编译器构建两个入口。默认使用 `/Applications/Paseo.app/Contents/Resources`，可用 `PASEO_DECK_APP_RESOURCES` 指定资源目录、`PASEO_DECK_NODE` 指定 Electron 可执行文件。SDK 数据类型应从 `@getpaseo/plugin/client` 推导，让 Git 安装无需开发依赖。
 
-预览命令会打印带临时认证的 loopback 链接。macOS 默认读取 `/Applications/Paseo.app/Contents/Resources/app-dist`；可用 `PASEO_DECK_APP_DIST` 指定构建目录、`PASEO_DECK_DEMO_PORT` 更改端口，或用 `PASEO_DECK_HOME` 选择隔离 daemon。完整选项见[预览脚本](tools/demo.mjs)。
+预览命令会打印带临时认证的 loopback 链接。macOS 默认读取 `/Applications/Paseo.app/Contents/Resources/app-dist`；可用 `PASEO_DECK_APP_DIST` 指定构建目录、`PASEO_DECK_DEMO_PORT` 更改端口，或用 `PASEO_DECK_HOME` 选择隔离 daemon。本机新版 daemon 默认通过 CLI 返回的 owner socket 连接。完整选项见[预览脚本](tools/demo.mjs)。
 
 验收记录：[Tab](TABS-RESULTS.md)、[Tab 原生状态](TAB-STATUS-RESULTS.md)、[侧栏状态计数](SIDEBAR-STATUS-RESULTS.md)、[拖动创建分屏](SPLIT-DRAG-RESULTS.md)、[工作区操作与菜单](ACTIONS-RESULTS.md)、[Tab 右键菜单](TAB-CONTEXT-RESULTS.md)、[Agent 草稿同步](DRAFT-SYNC-RESULTS.md)。实测数据与边界见[性能报告](PERFORMANCE.md)，设计背景见[交互方案](design/INTERACTION-DESIGN.md)与[初期可行性调研](RESEARCH.md)。

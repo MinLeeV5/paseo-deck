@@ -10,7 +10,7 @@
 
 ---
 
-[已确认需求及 A1–A13](../specs/2026-12-30-workspace-deck-design.md) · 代码基线 `ef3a4fc`。本文是待执行清单。设计已确认，清单中的函数、测试文件和迁移均为计划新增或修改。命令从仓库根目录执行，行号以基线为准，改动后按函数名定位。
+[已确认需求及 A1–A13](../specs/2026-12-30-workspace-deck-design.md) · 代码基线 `ef3a4fc`。实施记录见[验收结果与待验证项](2026-12-30-workspace-deck-results.md)。下文保留实施前的任务拆分与建议步骤，实际执行范围以验收记录为准。命令从仓库根目录执行，行号以基线为准，改动后按函数名定位。
 
 ## 执行顺序与文件分工
 
@@ -501,7 +501,7 @@ for (const bad of [{}, { sequence: 2 }, { ...values, board: null },
 export PASEO_DECK_CLI="/Applications/Paseo.app/Contents/Resources/bin/paseo"
 export PASEO_DECK_HOME="$(mktemp -d)"
 export PASEO_DECK_DEMO_PORT=4189
-export PASEO_DECK_UPSTREAM="ws://127.0.0.1:16819/ws"
+unset PASEO_DECK_UPSTREAM  # 由 CLI 选择隔离 daemon，支持 0.23 的 owner socket
 "$PASEO_DECK_CLI" --version
 "$PASEO_DECK_CLI" daemon config set daemon.listen 127.0.0.1:16819 --string --home "$PASEO_DECK_HOME"
 "$PASEO_DECK_CLI" daemon config set daemon.relay.enabled false --home "$PASEO_DECK_HOME"

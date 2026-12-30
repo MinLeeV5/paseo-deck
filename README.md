@@ -98,6 +98,18 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ![Project and workspace tree alongside the selected workspace's Agents](assets/add-tab.png)
 
+## Follow an entire workspace in one split
+
+For a single conversation, keep using **加入 Deck** (Add to Deck) on the Agent page. To follow the whole workspace, click **＋** in a free split, open the workspace row’s **···** menu, right-click it, or press **Shift+F10**. Choose **将整个工作区加入 Deck**. Supported hosts also offer **将当前工作区加入 Deck** in Command Center.
+
+Check the destination and the counts of new Tabs, links and placeholders before confirming. The split combines open main-area Tabs from all workspace panes in order. Older sessions stay closed. An existing Tab stays in its original split with a link such as **↗ Deck 1**. Check **将这个工作区已打开的独立标签一起移入** to move matching Tabs with their state intact. Adding the same workspace again takes you to its split.
+
+- New Tabs appear at the end and preserve your selection and ordering. The bound split’s **＋** is scoped to that workspace. Use **··· → 添加到自由分屏** to add resources from another workspace.
+- Closing a followed Tab hides it in Deck. Restore it from **分屏操作 → 显示隐藏标签**. Closing and reopening it in the source workspace also brings it back. Drag a Tab into a free split to keep it as a manual Tab.
+- Confirm **分屏操作 → 从 Deck 移除工作区** to remove the binding and its followed views. Manual Tabs remain. Original Agents and terminals keep running. If a remote change removes an editor with unsaved changes, use **继续编辑** to resume it locally. Save before reloading or quitting. Temporary editors last for the current app session.
+- The device that added the workspace follows its Tabs. With sharing on, other devices use the last synced layout. An offline or loading source keeps its last snapshot until it can retry. Draft contents, unsaved edits and browser sessions stay on the device. Other devices may show a placeholder or a link back to the workspace.
+- Starting a binding requires a readable workspace layout, change subscriptions and cross-window locks. Individual resources can still be added without these capabilities. Mobile clients can view and manage existing bindings. To change the source, remove the binding and add it again on the new device.
+
 ## Mobile Deck
 
 Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. The overview follows desktop split and Tab order. A green line marks each split’s active Tab. Tap **Deck** to locate a split on the layout map or tap a split name to collapse it. Collapsing, searching, and filtering only affect this view.
@@ -128,9 +140,9 @@ To share a desktop browser page, choose **同步此网页链接** in its Deck Ta
 
 ## Add from native Paseo pages
 
-On Paseo **0.16.0+**, use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add the active Agent to the current split.
+On Paseo **0.16.0+**, use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add just that session using your split and navigation preferences.
 
-The native **New workspace** page has a **Deck** option, off by default. Choose a destination to add its first Agent automatically once creation succeeds. The workspace sidebar's **Deck badge** shows its split numbers (for example, `Deck 3` or `Deck 1, 3`) and follows dragged Tabs immediately. The layout is saved even before Deck is opened.
+The native **New workspace** page has a **Deck** option, off by default. Choose a destination to add just its first Agent, or select **整个工作区（独立分屏）** to bind the workspace as soon as it is created. Its first Agent then follows automatically. The workspace sidebar's **Deck badge** shows its split numbers (for example, `Deck 3` or `Deck 1, 3`) and follows dragged Tabs immediately. The layout is saved even before Deck is opened.
 
 Leave a new workspace's name empty to use its first Agent's conversation title once the first message is sent. Existing unnamed workspaces in Deck also recover automatically. Generated title changes stay in sync until you rename the workspace yourself.
 
@@ -174,9 +186,9 @@ Use **`··· → 排版`** for presets:
 | 四分屏（横向） | Four columns  |
 | 四宫格         | A 2 × 2 grid  |
 
-Presets redistribute existing Tabs and preserve their content instances, creating empty splits when needed. Vertical stacking and equal sizing are also available.
+Presets redistribute Tabs in free splits and keep bound splits intact. A preset with insufficient slots leaves the layout unchanged. Empty bindings still occupy a slot. At eight splits, free a slot before adding another workspace. Vertical stacking and equal sizing are also available.
 
-Closing Tabs removes their views and keeps the Agents and terminals. Closing a running or initializing Agent Tab asks for confirmation; the Agent continues running after its Tab closes. **关闭所有 Tab** closes the whole board after confirming running Tabs and checking unsaved content; canceling any confirmation keeps the entire batch. Tab context menus provide rename, copy, reload, and close-left/right/others actions where applicable; those batch actions stay within the clicked Tab's group. Agent Tabs also offer **归档 Agent**: after confirmation, it archives the Agent and closes all of its Tabs on the board, stopping any running task.
+By default, closing a manual Tab keeps its Agent or terminal running. You can change this behavior in settings. Closing a running or initializing Agent Tab asks for confirmation; the Agent continues running after its Tab closes. **关闭所有 Tab** closes the whole board after confirming running Tabs and checking unsaved content; canceling any confirmation keeps the entire batch. Tab context menus provide rename, copy, reload, and close-left/right/others actions where applicable; those batch actions stay within the clicked Tab's group. Agent Tabs also offer **归档 Agent**: after confirmation, it archives the Agent and closes all of its Tabs on the board, stopping any running task.
 
 ## Use workspace actions
 
@@ -224,6 +236,8 @@ On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Se
 
 ## Scope and compatibility
 
+Workspace bindings use Board v3. Tabs from older layouts migrate as manual Tabs. Shared and independent layouts are stored separately. Upgrade clients on the same host together. Older writes are rejected. See the [workspace verification notes](docs/superpowers/plans/2026-12-30-workspace-deck-results.md).
+
 - One selected host, up to **8 splits**, with no limit on resource Tabs. The add panel reads up to 200 Agents and 200 workspaces.
 - Desktop splits were tested with matching daemon/client builds of **0.13.0, 0.14.0, and 0.15.4**, including the 0.15.4 Electron app on macOS.
 - **0.16.0**: full bridge resolution, plugin compilation, Web native Agent panels, and menu shortcut blocking verified. See the [compatibility review](COMPATIBILITY-0.16.md) for changes, proposed additions, and test boundaries.
@@ -258,6 +272,6 @@ After source changes, run the checks and `npm run reload:plugin`. Reload the plu
 
 The clean-build test copies the plugin without `node_modules` and compiles both entries with the installed Paseo compiler. It defaults to `/Applications/Paseo.app/Contents/Resources`; override with `PASEO_DECK_APP_RESOURCES` and use `PASEO_DECK_NODE` to select the Electron executable. Keep SDK data types derived from `@getpaseo/plugin/client`, so Git installs need no development dependencies.
 
-The demo prints an authenticated loopback URL. On macOS it reads `/Applications/Paseo.app/Contents/Resources/app-dist`; override with `PASEO_DECK_APP_DIST` and change the port with `PASEO_DECK_DEMO_PORT`. `PASEO_DECK_HOME` selects an isolated daemon. See [the harness](tools/demo.mjs) for all options.
+The demo prints an authenticated loopback URL. On macOS it reads `/Applications/Paseo.app/Contents/Resources/app-dist`; override with `PASEO_DECK_APP_DIST` and change the port with `PASEO_DECK_DEMO_PORT`. `PASEO_DECK_HOME` selects an isolated daemon. On newer local daemons the preview uses the owner socket reported by the CLI. See [the harness](tools/demo.mjs) for all options.
 
 Verification: [Tabs](TABS-RESULTS.md), [native Tab status](TAB-STATUS-RESULTS.md), [sidebar status counts](SIDEBAR-STATUS-RESULTS.md), [dragging to split](SPLIT-DRAG-RESULTS.md), [workspace actions and menus](ACTIONS-RESULTS.md), [Tab context menus](TAB-CONTEXT-RESULTS.md), and [Agent draft sync](DRAFT-SYNC-RESULTS.md). Measurements and test boundaries are in the [performance report](PERFORMANCE.md); see the [interaction design](design/INTERACTION-DESIGN.md) and [initial feasibility research](RESEARCH.md) for background.
