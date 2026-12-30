@@ -1,0 +1,72 @@
+plugin/client/file-preview.tsx
+  ea0b684a702d2869 42-50,68
+README.zh-CN.md
+  52e5b44dd77247b1 85-86
+  ea0b684a702d2869 87-89
+plugin/client/browser-tabs.ts
+  52e5b44dd77247b1 1-2,112-129
+README.md
+  ea0b684a702d2869 87-89
+  52e5b44dd77247b1 85-86
+plugin/client/native-pane.tsx
+  ea0b684a702d2869 11,19-20,267,316,451-473
+plugin/client/pane-frame.tsx
+  ea0b684a702d2869 726
+plugin/client/agent-html-links.ts
+  ea0b684a702d2869 1-89
+tools/browser-tabs.test.mjs
+  52e5b44dd77247b1 6,73-104
+plugin/client/tab-context-menu.tsx
+  52e5b44dd77247b1 1-5,7,12-16,23,43-95,216,219,225,229-232,340-352
+tools/agent-html-links.test.mjs
+  ea0b684a702d2869 1-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "c9937f2f42b6e7656f0109c2fc969d40d5fd0679",
+  "prompts": {
+    "52e5b44dd77247b1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c5ce-99ee-70e1-9b91-e17cf6b5d2d9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 229,
+      "total_deletions": 97,
+      "accepted_lines": 161,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/edaac7e39fe3c16000897e9d0d6727b2d7060ef6d124f755e7324f780b5c2243",
+      "token_usage": {
+        "input_tokens": 105816,
+        "output_tokens": 20795,
+        "cache_read_tokens": 5794453,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "ea0b684a702d2869": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c60e-d8c6-7370-9be3-dc95a09c3180",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 259,
+      "total_deletions": 31,
+      "accepted_lines": 241,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/14b29723ecd66ce176439daf603a8adc864fee4994ee9f84460b5c9cfc6dbc7b",
+      "token_usage": {
+        "input_tokens": 168918,
+        "output_tokens": 29082,
+        "cache_read_tokens": 11391039,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
