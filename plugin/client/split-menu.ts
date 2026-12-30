@@ -1,5 +1,6 @@
 import {
   applyLayoutPreset,
+  minimumSlots,
   canSplitTab,
   type LayoutPreset,
   type SplitEdge,
@@ -70,7 +71,13 @@ export function moveChoices(
       command: { kind: "split", edge },
     });
   for (const dest of board.groups) {
-    if (dest.id === group.id) continue;
+    if (
+      dest.id === group.id ||
+      (dest.binding &&
+        dest.binding.workspaceId !==
+          board.panes.find((p) => p.id === tabId)?.workspaceId)
+    )
+      continue;
     const pane = board.panes.find((p) => p.id === dest.activeTabId);
     choices.push({
       label: `移到「${pane ? title(pane) : "空分屏"}」`,
@@ -84,7 +91,15 @@ export function moveChoices(
 export function layoutChoices(board: Board) {
   return presets.map(([command, label, icon]) => ({
     command,
-    label,
+    ...((command === "two"
+      ? 2
+      : command === "three"
+        ? 3
+        : command === "grid" || command === "four"
+          ? 4
+          : Infinity) < minimumSlots(board)
+      ? { disabled: true, label: label + " · 分屏不足" }
+      : { label }),
     icon,
     selected:
       command === "column"

@@ -146,7 +146,8 @@ export function setLocalPaneState(
 }
 
 export function joinAgentToDeck(entry: DeckAgentEntry) {
-  const focus = readBoardFocus(entry.serverId);
+  const focus =
+    boards.lastFree(entry.serverId) ?? readBoardFocus(entry.serverId);
   const paneId = `deck-${newId()}`;
   const groupId = `deck-${newId()}`;
   const board = editBoard(entry.serverId, (current) => {
