@@ -54,7 +54,8 @@ export function validBindings(board: Pick<Board, "groups" | "panes">) {
             e.hidden ||
             refs.has(e.paneId) ||
             !p ||
-            p.workspaceId !== b.workspaceId
+            p.workspaceId !== b.workspaceId ||
+            (e.target && JSON.stringify(e.target) !== JSON.stringify(p.target))
           )
             return false;
           refs.add(e.paneId);

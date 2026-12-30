@@ -67,7 +67,10 @@ function localizeBoard(
     const next = {
       ...pane,
       serverId: hostId,
-      title: privateView ? previous.title : pane.title,
+      title:
+        privateView || (sameTarget && pane.deviceId === deviceId)
+          ? previous.title
+          : pane.title,
       target: sameTarget ? previous.target : pane.target,
       state: sameTarget ? (previous.state ?? pane.state) : pane.state,
     };
@@ -91,6 +94,7 @@ export function createDeckBoardSync({
   hostId,
   deviceId,
   legacyBoard,
+  independent,
   read,
   write,
   current,
@@ -102,6 +106,7 @@ export function createDeckBoardSync({
   hostId: string;
   deviceId: string;
   legacyBoard: Board | null;
+  independent?(): Board;
   read(): Promise<DeckBoardState>;
   write(input: {
     revision: string;
@@ -138,7 +143,13 @@ export function createDeckBoardSync({
   const base = (snapshot: DeckBoardSnapshot) => {
     const shared = snapshot.values.board;
     const seed = shouldSeedDesktop(snapshot) ? desktop : null;
-    if (shared) return seed ? seedDesktopLayout(seed, shared) : shared;
+    if (shared)
+      return seed
+        ? seedDesktopLayout(
+            seed,
+            localizeBoard(shared, current(), hostId, deviceId),
+          )
+        : shared;
     return initialDeckBoard(seed, snapshot.legacyCards ?? [], hostId);
   };
   const needsMigration = (snapshot: DeckBoardSnapshot) =>
@@ -161,16 +172,27 @@ export function createDeckBoardSync({
   };
 
   function receive(state: DeckBoardState) {
-    if (closed) return;
-    if (state.status === "unsupported") {
+    if (closed || unsupported) return;
+    if (state.status !== "ready") {
+      const fallback = independent?.() ?? current();
+      let board = fallback;
+      for (const edit of queued.splice(0)) {
+        try {
+          board = apply(board, edit);
+        } catch (error) {
+          reportEditError(error);
+        }
+      }
+      publish(board, "local");
       unsupported = true;
-      if (queued.length) publish(current(), "local");
-      queued.length = 0;
       status(local);
-      return;
-    }
-    if (state.status === "invalid") {
-      fail(state.error);
+      if (state.status === "invalid")
+        reportEditError(
+          new Error(
+            "共享布局不兼容，已切换至独立布局。请升级 Paseo Deck。" +
+              state.error,
+          ),
+        );
       return;
     }
     if (latest && state.values.sequence < latest.values.sequence) return;
@@ -235,7 +257,10 @@ export function createDeckBoardSync({
             receive(await read());
             continue;
           }
-          if (result.status === "invalid") throw new Error(result.error);
+          if (result.status === "invalid") {
+            receive(result);
+            return;
+          }
           receive({ ...result, status: "ready" });
         }
         saved = true;
@@ -266,6 +291,9 @@ export function createDeckBoardSync({
 
   return {
     receive,
+    get local() {
+      return unsupported;
+    },
     async refresh() {
       try {
         receive(await read());

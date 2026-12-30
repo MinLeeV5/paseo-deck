@@ -191,3 +191,67 @@ test("a reconnect applies pending edits on top of host changes and ignores stale
     "offline-tab",
   ]);
 });
+
+test("unsupported hosts and permanent write failures isolate local from shared caches", async (t) => {
+  for (const supported of [false, true]) {
+    let board = addPane(emptyBoard, pane("shared")),
+      count = 0;
+    const sync = createDeckBoardSync({
+      hostId,
+      deviceId: "desk",
+      legacyBoard: null,
+      independent: () => addPane(emptyBoard, pane("local")),
+      current: () => board,
+      read: async () => ({ status: "unsupported" }),
+      write: async () => {
+        count++;
+        return { status: "invalid", error: "old host" };
+      },
+      publish: (b) => {
+        board = b;
+      },
+      status: () => {},
+      reportEditError: () => {},
+    });
+    t.after(() => sync.dispose());
+    if (supported)
+      sync.receive({
+        status: "ready",
+        revision: "0",
+        values: { sequence: 0, board, desktopLayout: true },
+      });
+    sync.edit((b) => addPane(b, pane("new")));
+    if (!supported) sync.receive({ status: "unsupported" });
+    await waitFor(() => board.panes[0]?.id === "local");
+    assert.deepEqual(
+      board.panes.map((p) => p.id),
+      ["local", "new"],
+    );
+    assert.equal(count, Number(supported));
+  }
+});
+
+test("shared resources strip private metadata, targets, and transient URLs", async () => {
+  const { shareBoard } = await import("../plugin/shared/board-sync.ts");
+  const b = addPane(
+    addPane(emptyBoard, {
+      ...pane("i", {
+        kind: "plugin",
+        pluginId: "p",
+        context: "workspace",
+        panelId: "p",
+        params: "PRIVATE",
+      }),
+      sharedUrl: "https://example.com/PRIVATE",
+    }),
+    {
+      ...pane("d", {
+        kind: "draft",
+        draftId: "d",
+        setup: { draft: "PRIVATE" },
+      }),
+      title: "PRIVATE",
+    },
+  );
+  assert.ok(!JSON.stringify(shareBoard(b)).includes("PRIVATE"));
+});

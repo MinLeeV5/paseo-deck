@@ -44,10 +44,13 @@ const initial = await host.read()
 assert.equal(initial.status, "ready")
 assert.deepEqual(await host.read(), initial)
 const binding = { id: "bind-1", workspaceId: "w", name: "订单", deviceId: "desk", epoch: 1, entries: [] }
-const board = { ...emptyBoard, version: 3, groups: [{ ...emptyBoard.groups[0], binding }] }
+const target={kind:"draft",draftId:"PRIVATE",setup:{draft:"PRIVATE"}}
+binding.entries.push({id:"e",sourceIds:["s"],hidden:false,paneId:"t",target})
+const board = { ...emptyBoard, version: 3,panes:[{id:"t",workspaceId:"w",workspaceName:"订单",serverId:"h",title:"PRIVATE",target,deviceId:"desk",followedBy:"bind-1"}], groups: [{ ...emptyBoard.groups[0],tabIds:["t"],activeTabId:"t", binding }] }
 const values = { sequence: 1, board, desktopLayout: true }
 const saved = await host.write({ revision: initial.revision, values })
 assert.equal(saved.status, "saved")
+assert.equal(JSON.stringify(saved).includes("PRIVATE"),false)
 const restarted = boot()
 const baseline = await restarted.read()
 assert.equal(baseline.values.board.groups[0].binding.workspaceId, "w")

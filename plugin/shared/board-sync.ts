@@ -16,7 +16,8 @@ import {
 
 // Panel state belongs to the device that opened it. In particular, a draft's
 // provider setup is local even though its tab and split are visible elsewhere.
-export function shareBoard(board: Board): Board {
+export function shareBoard(input: Board): Board {
+  const board = boardSchema.parse(input);
   const safeTarget = (target: Pane["target"]) =>
     target.kind === "draft"
       ? { kind: "draft" as const, draftId: target.draftId }
@@ -38,20 +39,23 @@ export function shareBoard(board: Board): Board {
           }
         : g,
     ),
-    panes: board.panes.map(({ state: _state, ...pane }) =>
-      pane.followedBy &&
-      (pane.target.kind === "draft" || pane.target.kind === "browser")
-        ? {
-            ...pane,
-            title: pane.target.kind === "draft" ? "本机草稿" : "本机浏览器",
-            sharedUrl: undefined,
-            target:
-              pane.target.kind === "draft"
-                ? { kind: "draft" as const, draftId: pane.id }
-                : { kind: "browser" as const, browserId: pane.id },
-          }
-        : { ...pane, target: safeTarget(pane.target) },
-    ),
+    panes: board.panes.map(({ state: _state, sharedUrl, ...pane }): Pane => {
+      const t = safeTarget(pane.target);
+      if (t.kind === "draft")
+        return {
+          ...pane,
+          title: "本机草稿",
+          target: pane.followedBy ? { kind: "draft", draftId: pane.id } : t,
+        };
+      if (t.kind === "browser")
+        return {
+          ...pane,
+          title: "本机浏览器",
+          ...(!pane.followedBy && sharedUrl ? { sharedUrl } : {}),
+          target: pane.followedBy ? { kind: "browser", browserId: pane.id } : t,
+        };
+      return { ...pane, target: t };
+    }),
   };
 }
 

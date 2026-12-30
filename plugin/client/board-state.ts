@@ -141,9 +141,7 @@ export function setLocalPaneState(
         item === pane ? { ...item, state } : item,
       ),
     },
-    sessions.has(hostId) && states.get(hostId)?.status !== "local"
-      ? "shared"
-      : "local",
+    sessions.has(hostId) && !sessions.get(hostId)?.local ? "shared" : "local",
   );
 }
 
@@ -248,6 +246,7 @@ export function installDeckBoardSync(client: PluginClientContext) {
       return;
     }
     if (typeof client.rpc !== "function") {
+      boards.replace(hostId, cache.read(hostId, "local") ?? emptyBoard);
       setStatus(hostId, { status: "local" });
       return;
     }
@@ -262,6 +261,7 @@ export function installDeckBoardSync(client: PluginClientContext) {
       hostId,
       deviceId: boardDeviceId(),
       legacyBoard: legacy,
+      independent: () => cache.read(hostId, "local") ?? emptyBoard,
       read: () => client.rpc(readDeckBoardRpc, {}),
       write: (input) => client.rpc(writeDeckBoardRpc, input),
       current: () => boards.read(hostId),
