@@ -1564,3 +1564,16 @@ export function focusConversation(tabId: string): Promise<void> {
     });
   });
 }
+
+export function workspaceLocks() {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return null;
+  return (
+    (navigator as { locks?: import("./workspace-writer").LockProvider })
+      .locks ?? null
+  );
+}
+export function listenForLocalBoard(listener: () => void) {
+  if (Platform.OS !== "web" || typeof window === "undefined") return () => {};
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+}

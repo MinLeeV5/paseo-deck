@@ -593,9 +593,7 @@ export function addPaneToDestination(
               : added.splitTree,
         }
       : added;
-  const opened = finalBoard.panes.find(
-    (item) => resourceKey(item) === resourceKey(pane),
-  )!;
+  const opened = finalBoard.panes.find((item) => item.id === pane.id)!;
   return {
     board: finalBoard,
     paneId: opened.id,

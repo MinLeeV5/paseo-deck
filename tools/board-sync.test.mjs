@@ -268,3 +268,17 @@ test("old RPC read becomes a permanent compatibility error", async () => {
   });
   assert.equal(result.status, "invalid");
 });
+
+test("confirm acknowledges the exact revision, rejects stale replays and disposes pending writes", async (t) => {
+  const host = createHost(t),
+    a = host.client("a"),
+    b = host.client("b");
+  const result = await a.confirm((board) => addPane(board, pane("new")));
+  assert.equal(result, "saved");
+  assert.equal(host.read().values.board.panes[0].id, "new");
+  assert.equal(await b.confirm((board) => board), "stale");
+  b.setOnline(false);
+  const pending = b.confirm((board) => addPane(board, pane("offline")));
+  b.dispose();
+  assert.equal(await pending, "disposed");
+});

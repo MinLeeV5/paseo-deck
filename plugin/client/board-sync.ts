@@ -15,6 +15,7 @@ import {
 } from "../shared/model.ts";
 import type { z } from "zod";
 
+export type WriteResult = "saved" | "stale" | "rejected" | "disposed";
 export type BoardEdit = (board: Board) => Board;
 export type BoardSyncStatus =
   | { status: "loading" | "ready" | "local" }
@@ -119,6 +120,11 @@ export function createDeckBoardSync({
   shouldAutoEqualize?(): boolean;
 }) {
   const queued: BoardEdit[] = [];
+  const receipts = new Map<BoardEdit, (result: WriteResult) => void>();
+  function settle(edit: BoardEdit, result: WriteResult) {
+    receipts.get(edit)?.(result);
+    receipts.delete(edit);
+  }
   let latest: DeckBoardSnapshot | undefined;
   let working = false;
   let closed = false;
@@ -177,6 +183,10 @@ export function createDeckBoardSync({
       const fallback = independent?.() ?? current();
       let board = fallback;
       for (const edit of queued.splice(0)) {
+        if (receipts.has(edit)) {
+          settle(edit, "rejected");
+          continue;
+        }
         try {
           board = apply(board, edit);
         } catch (error) {
@@ -230,10 +240,14 @@ export function createDeckBoardSync({
         let next = localizeBoard(original, current(), hostId, deviceId);
         const before = next;
         const rejected: unknown[] = [];
+        const outcomes = new Map<BoardEdit, WriteResult>();
         for (const edit of queued.slice(0, count)) {
           try {
+            const prior = next;
             next = apply(next, edit);
+            outcomes.set(edit, prior === next ? "stale" : "saved");
           } catch (error) {
+            outcomes.set(edit, "rejected");
             rejected.push(error);
           }
         }
@@ -264,9 +278,11 @@ export function createDeckBoardSync({
           receive({ ...result, status: "ready" });
         }
         saved = true;
-        queued.splice(0, count);
+        for (const edit of queued.splice(0, count))
+          settle(edit, outcomes.get(edit) ?? "rejected");
         let visible = localizeBoard(base(latest), current(), hostId, deviceId);
         for (const edit of queued.slice()) {
+          if (receipts.has(edit)) continue;
           try {
             visible = apply(visible, edit);
           } catch (error) {
@@ -301,6 +317,15 @@ export function createDeckBoardSync({
         if (!working) fail(error);
       }
     },
+    confirm(update: BoardEdit): Promise<WriteResult> {
+      if (closed || unsupported) return Promise.resolve("disposed");
+      return new Promise((resolve) => {
+        const edit: BoardEdit = (board) => update(board);
+        receipts.set(edit, resolve);
+        queued.push(edit);
+        schedule(0);
+      });
+    },
     edit(update: BoardEdit) {
       const previous = current();
       const next = apply(previous, update);
@@ -312,6 +337,7 @@ export function createDeckBoardSync({
     },
     dispose() {
       closed = true;
+      for (const edit of queued.splice(0)) settle(edit, "disposed");
       clearTimeout(timer);
     },
   };
