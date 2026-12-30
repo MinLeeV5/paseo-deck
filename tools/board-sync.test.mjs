@@ -282,3 +282,123 @@ test("confirm acknowledges the exact revision, rejects stale replays and dispose
   b.dispose();
   assert.equal(await pending, "disposed");
 });
+test("failed confirms release receipts and cannot bind later on reconnect", async (t) => {
+  const host = createHost(t),
+    client = host.client("offline");
+  client.setOnline(false);
+  const result = await Promise.race([
+    client.confirm((b) => addPane(b, pane("bad"))),
+    delay(400).then(() => "timeout"),
+  ]);
+  assert.equal(result, "rejected");
+  client.setOnline(true);
+  await delay(130);
+  assert.equal(host.read().values.board, null);
+});
+
+test("private workspace tabs keep their local targets after another device moves them to a free split", async (t) => {
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const { boardSchema } = await import("../plugin/shared/model.ts");
+  const { hideEntry, restoreEntry } = await import(
+    "../plugin/shared/workspace-actions.ts"
+  );
+  const host = createHost(t),
+    desk = host.client("desktop"),
+    mobile = host.client("phone");
+  const targets = [
+    { kind: "draft", draftId: "PRIVATE-a", setup: { model: "PRIVATE-model" } },
+    { kind: "browser", browserId: "PRIVATE-b" },
+  ];
+  const entries = targets.map((target, i) => ({
+    id: "e" + i,
+    sourceIds: ["s" + i],
+    pane: { ...pane("p" + i, target), deviceId: "desktop" },
+  }));
+  assert.equal(
+    await desk.confirm((b) =>
+      bindWorkspace(b, {
+        bindingId: "bind",
+        workspaceId: "workspace",
+        name: "Test",
+        groupId: "bound",
+        entries,
+        deviceId: "desktop",
+      }),
+    ),
+    "saved",
+  );
+  assert.deepEqual(
+    desk.board().panes.map((p) => p.target),
+    targets,
+  );
+  assert.ok(!JSON.stringify(host.read()).includes("PRIVATE"));
+  for (const [i, target] of targets.entries()) {
+    assert.equal(
+      await mobile.confirm((b) => moveTab(b, "p" + i, "free", i === 0)),
+      "saved",
+    );
+    assert.deepEqual(
+      desk.board().panes.find((p) => p.id === "p" + i).target,
+      target,
+    );
+    boardSchema.parse(desk.board());
+    assert.equal(
+      await desk.confirm((b) => hideEntry(b, "bind", "e" + i)),
+      "saved",
+    );
+    assert.deepEqual(desk.board().groups[0].binding.entries[i].target, target);
+    assert.equal(
+      await desk.confirm((b) => restoreEntry(b, "bind", "e" + i, hostId)),
+      "saved",
+    );
+    assert.equal(desk.board().panes.length, 2);
+    assert.ok(!JSON.stringify(host.read()).includes("PRIVATE"));
+  }
+});
+
+test("a newer subscription revision survives a failed confirmation with no edits left to retry", async (t) => {
+  const initial = {
+    status: "ready",
+    revision: "0",
+    values: { sequence: 0, board: emptyBoard, desktopLayout: true },
+  };
+  const remote = {
+    ...initial,
+    revision: "1",
+    values: {
+      ...initial.values,
+      sequence: 1,
+      board: addPane(emptyBoard, pane("other")),
+    },
+  };
+  let board = emptyBoard;
+  const client = createDeckBoardSync({
+    hostId,
+    deviceId: "A",
+    legacyBoard: null,
+    current: () => board,
+    publish: (b) => {
+      board = b;
+    },
+    status: () => {},
+    reportEditError: (e) => assert.fail(String(e)),
+    read: async () => remote,
+    write: async () => {
+      client.receive(remote);
+      throw Error("offline");
+    },
+  });
+  t.after(() => client.dispose());
+  client.receive(initial);
+  assert.equal(
+    await client.confirm((b) => addPane(b, pane("unacknowledged"))),
+    "rejected",
+  );
+  await client.refresh();
+  assert.deepEqual(
+    board.panes.map((p) => p.id),
+    ["other"],
+  );
+});

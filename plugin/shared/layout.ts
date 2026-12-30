@@ -4,6 +4,7 @@ import {
   activateTab,
   addPane,
   moveTab,
+  promotePane,
   reconcileBoardLayout,
   resourceKey,
   workspaceResourceKey,
@@ -546,7 +547,7 @@ export function addPaneToDestination(
           ? {
               ...board,
               panes: board.panes.map((p) =>
-                p.id === resolved.paneId ? { ...p, followedBy: undefined } : p,
+                p.id === resolved.paneId ? promotePane(p) : p,
               ),
             }
           : board,

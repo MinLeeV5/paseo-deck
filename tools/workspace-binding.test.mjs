@@ -55,3 +55,11 @@ test("empty bindings and placeholders take one slot each, cannot overwrite full 
   assert.equal(b.groups[0].binding.entries[0].beforeId, "a");
   boardSchema.parse(b);
 });
+
+test("a delayed locator hide cannot close a manual tab that moved into the bound group", async () => {
+  const { moveTab } = await import("../plugin/shared/model.ts");
+  const { hideEntry } = await import("../plugin/shared/workspace-actions.ts");
+  const original = bindWorkspace(addPane(emptyBoard, pane("a")), join);
+  const moved = moveTab(original, "a", "right");
+  assert.equal(hideEntry(moved, join.bindingId, "entry-a"), moved);
+});

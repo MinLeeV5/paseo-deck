@@ -80,8 +80,8 @@ export function hideEntry(
   const g = board.groups.find((g) => g.binding?.id === bindingId);
   const entry = g?.binding?.entries.find((e) => e.id === entryId);
   if (!g?.binding || !entry || entry.hidden) return board;
-  if (entry.paneId && g.tabIds.includes(entry.paneId))
-    return closeBoardTabs(board, [entry.paneId]);
+  // This command only hides a virtual entry. A concurrent move can turn it into a real tab.
+  if (entry.paneId && g.tabIds.includes(entry.paneId)) return board;
   const binding = {
     ...g.binding,
     entries: g.binding.entries.map((e) =>

@@ -1,4 +1,28 @@
-import { boardSchema, restoreBoard, type Board } from "../shared/model.ts";
+import {
+  boardSchema,
+  restoreBoard,
+  workspaceResourceKey,
+  type Pane,
+  type Board,
+} from "../shared/model.ts";
+// Apply a native panel event to the latest local revision under the layout lock.
+export function paneStateEdit(pane: Pane, state: Pane["state"]) {
+  const identity = workspaceResourceKey(pane, "");
+  return (board: Board): Board => {
+    const current = board.panes.find((p) => p.id === pane.id);
+    if (
+      !current ||
+      current.state === state ||
+      workspaceResourceKey(current, "") !== identity
+    )
+      return board;
+    return {
+      ...board,
+      panes: board.panes.map((p) => (p === current ? { ...p, state } : p)),
+    };
+  };
+}
+
 type Scope = "local" | "shared";
 export function boardCache(
   storage: (key: string, value?: string) => string | null,

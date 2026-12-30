@@ -119,3 +119,92 @@ test("a changed preview never silently binds", async (t) => {
   await assert.rejects(c.controller.confirm(preview, false), /重新确认/);
   assert.equal(c.count(), 0);
 });
+test("preview is scoped to its original controller", async (t) => {
+  const a = context(),
+    b = context();
+  t.after(() => {
+    a.controller.dispose();
+    b.controller.dispose();
+  });
+  const preview = await a.controller.prepare("w", "work");
+  a.controller.dispose();
+  await assert.rejects(b.controller.confirm(preview), /布局/);
+  assert.equal(b.count(), 0);
+});
+test("automatic workspace joins accept the first agent appearing after preparation", async (t) => {
+  const c = context();
+  t.after(() => c.controller.dispose());
+  await c.change([]);
+  const preview = await c.controller.prepare("w", "work");
+  await c.change(["first"]);
+  await c.controller.confirm(preview, false, true);
+  assert.deepEqual(
+    c.read().panes.map((p) => p.target.agentId),
+    ["first"],
+  );
+});
+
+test("after window handoff a retry reacquires an unsupported source and rejects a synthesized empty layout", async (t) => {
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const { join } = await import("./workspace-fixture.mjs");
+  let board = bindWorkspace(emptyBoard, join),
+    busy = true,
+    opens = 0,
+    stops = 0;
+  let synthesized = true;
+  const controller = workspaceController({
+    hostId: "host",
+    deviceId: "desk",
+    scope: "shared",
+    read: () => board,
+    watch: () => () => {},
+    locks: {
+      request: async (name, options, callback) => callback(busy ? null : {}),
+    },
+    source: async () => {
+      const first = ++opens === 1;
+      return {
+        subscribe: () => () => {
+          stops++;
+        },
+        get: async () =>
+          first
+            ? { status: "unsupported" }
+            : {
+                status: "ready",
+                tabs: [],
+                synthesizedEmpty: synthesized,
+                focusedTabId: null,
+              },
+      };
+    },
+    edit: (f) => (board = f(board)),
+    confirm: async (f) => {
+      board = f(board);
+      return "saved";
+    },
+  });
+  t.after(() => controller.dispose());
+  const until = async (f) => {
+    for (let n = 0; n < 60 && !f(); n++) await wait(10);
+    assert.ok(f());
+  };
+  await wait(30);
+  assert.equal(opens, 0);
+  busy = false;
+  controller.retry(join.bindingId);
+  await until(() => controller.failed(join.bindingId));
+  assert.equal(board.groups[0].binding.epoch, 1);
+  controller.retry(join.bindingId);
+  await until(() => opens === 2);
+  assert.equal(stops, 1);
+  assert.equal(board.panes.length, 4);
+  assert.equal(board.groups[0].binding.epoch, 1);
+  synthesized = false;
+  controller.retry(join.bindingId);
+  await until(() => board.panes.length === 0);
+  assert.equal(board.groups[0].binding.epoch, 2);
+  assert.ok(!controller.failed(join.bindingId));
+});

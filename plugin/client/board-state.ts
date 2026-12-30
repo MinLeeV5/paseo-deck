@@ -5,7 +5,7 @@ import { bridgeInfoRpc } from "../shared/bridge";
 import { takeWriter } from "./workspace-writer";
 import { adaptBoardLayout } from "../shared/layout";
 import type { WriteResult } from "./board-sync";
-import { boardCache } from "./board-cache";
+import { boardCache, paneStateEdit } from "./board-cache";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -59,7 +59,7 @@ const newId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 const deviceKey = "paseo-deck:device-id";
 let deviceId: string;
-function boardDeviceId() {
+export function boardDeviceId() {
   if (!deviceId) {
     deviceId = storage(deviceKey) ?? `device-${newId()}`;
     storage(deviceKey, deviceId);
@@ -172,16 +172,10 @@ export function setLocalPaneState(
   const board = boards.read(hostId);
   const pane = board.panes.find(({ id }) => id === tabId);
   if (!pane || pane.state === state) return;
-  publish(
-    hostId,
-    {
-      ...board,
-      panes: board.panes.map((item) =>
-        item === pane ? { ...item, state } : item,
-      ),
-    },
-    sessions.has(hostId) && !sessions.get(hostId)?.local ? "shared" : "local",
-  );
+  const edit = paneStateEdit(pane, state);
+  const session = sessions.get(hostId);
+  if (session && !session.local) publish(hostId, edit(board), "shared");
+  else editBoard(hostId, edit);
 }
 
 export function joinAgentToDeck(entry: DeckAgentEntry) {
@@ -300,7 +294,10 @@ export function installDeckBoardSync(client: PluginClientContext) {
     states.set(hostId, state);
     if (state.status === "ready" && !controllers.has(hostId))
       startFollowers(hostId, "shared");
-    if (state.status === "local" && previous?.status !== "local")
+    if (
+      state.status === "local" &&
+      (previous?.status !== "local" || !controllers.has(hostId))
+    )
       startFollowers(hostId, "local");
     for (const listener of listeners) listener();
   };
@@ -374,7 +371,10 @@ export function installDeckBoardSync(client: PluginClientContext) {
     }
     let legacy: Board | null = null;
     try {
-      const raw = storage(legacyKey(hostId));
+      const raw =
+        storage("paseo-deck:v3:local:" + hostId) === null
+          ? storage(legacyKey(hostId))
+          : null;
       if (raw) legacy = restoreBoard(JSON.parse(raw));
     } catch {
       /* Never import a damaged legacy value. */

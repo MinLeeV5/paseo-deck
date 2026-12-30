@@ -20,3 +20,25 @@ test("local and shared migrate separately and corrupt values block writes", () =
   assert.throws(() => cache.save("h", "local", emptyBoard));
   assert.equal(raw.get("paseo-deck:v3:local:h"), "{bad");
 });
+
+test("a local panel update replays only against the same resource and never revives a detached binding", async () => {
+  const { paneStateEdit } = await import("../plugin/client/board-cache.ts");
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const { detachWorkspace } = await import(
+    "../plugin/shared/workspace-actions.ts"
+  );
+  const { join, pane } = await import("./workspace-fixture.mjs");
+  const original = bindWorkspace(emptyBoard, join);
+  const edit = paneStateEdit(original.panes[0], { scroll: 34 });
+  const detached = detachWorkspace(original, join.bindingId);
+  assert.equal(edit(detached), detached);
+  const replaced = { ...detached, panes: [{ ...pane("z"), id: "a" }] };
+  assert.equal(edit(replaced), replaced);
+  const resized = { ...original, ratio: 0.57 };
+  const next = edit(resized);
+  assert.equal(next.ratio, 0.57);
+  assert.deepEqual(next.panes[0].state, { scroll: 34 });
+  assert.equal(next.groups, resized.groups);
+});

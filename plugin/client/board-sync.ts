@@ -51,12 +51,13 @@ function localizeBoard(
     if (!previous || previous.workspaceId !== pane.workspaceId)
       return { ...pane, serverId: hostId };
     const privateView =
-      !!pane.followedBy &&
+      !!(pane.followedBy || pane.privateTarget) &&
       pane.deviceId === deviceId &&
       previous.deviceId === deviceId &&
-      previous.followedBy === pane.followedBy &&
-      previous.target.kind === pane.target.kind &&
-      (pane.target.kind === "browser" || pane.target.kind === "draft");
+      ((pane.target.kind === "draft" && pane.target.draftId === pane.id) ||
+        (pane.target.kind === "browser" &&
+          pane.target.browserId === pane.id)) &&
+      previous.target.kind === pane.target.kind;
     const sameTarget =
       privateView ||
       JSON.stringify(previous.target) === JSON.stringify(pane.target) ||
@@ -84,11 +85,32 @@ function localizeBoard(
       next.sharedUrl === previous.sharedUrl &&
       next.presentation === previous.presentation &&
       next.followedBy === previous.followedBy &&
+      next.privateTarget === previous.privateTarget &&
       next.openerTabId === previous.openerTabId
       ? previous
       : next;
   });
-  return { ...board, panes };
+  const groups = board.groups.map((group) => {
+    const binding = group.binding;
+    if (!binding || binding.deviceId !== deviceId) return group;
+    const old = current.groups.find(
+      (g) => g.binding?.id === binding.id,
+    )?.binding;
+    if (!old) return group;
+    const entries = binding.entries.map((e) => {
+      if (e.reason !== "device" || e.target) return e;
+      const local = old.entries.find(
+        (item) =>
+          item.id === e.id &&
+          item.sourceIds.some((id) => e.sourceIds.includes(id)),
+      );
+      if (local?.target?.kind !== "draft" && local?.target?.kind !== "browser")
+        return e;
+      return { ...e, target: local.target, reason: undefined };
+    });
+    return { ...group, binding: { ...binding, entries } };
+  });
+  return { ...board, panes, groups };
 }
 
 export function createDeckBoardSync({
@@ -126,6 +148,15 @@ export function createDeckBoardSync({
     receipts.delete(edit);
   }
   let latest: DeckBoardSnapshot | undefined;
+  let visibleRevision: string | undefined;
+  function publishSnapshot(snapshot: DeckBoardSnapshot) {
+    if (snapshot.revision === visibleRevision) return;
+    publish(
+      localizeBoard(base(snapshot), current(), hostId, deviceId),
+      "shared",
+    );
+    visibleRevision = snapshot.revision;
+  }
   let working = false;
   let closed = false;
   let unsupported = false;
@@ -206,18 +237,13 @@ export function createDeckBoardSync({
       return;
     }
     if (latest && state.values.sequence < latest.values.sequence) return;
-    const changed = state.revision !== latest?.revision;
     latest = state;
     if (working) return;
     if (queued.length || needsMigration(state)) {
       schedule(0);
       return;
     }
-    if (changed)
-      publish(
-        localizeBoard(base(state), current(), hostId, deviceId),
-        "shared",
-      );
+    publishSnapshot(state);
     status(ready);
   }
 
@@ -280,7 +306,27 @@ export function createDeckBoardSync({
         saved = true;
         for (const edit of queued.splice(0, count))
           settle(edit, outcomes.get(edit) ?? "rejected");
-        let visible = localizeBoard(base(latest), current(), hostId, deviceId);
+        const localNow = current();
+        const merged = {
+          ...localNow,
+          groups: [
+            ...localNow.groups,
+            ...next.groups.filter(
+              (g) =>
+                g.binding &&
+                !localNow.groups.some(
+                  (old) => old.binding?.id === g.binding?.id,
+                ),
+            ),
+          ],
+          panes: [
+            ...localNow.panes,
+            ...next.panes.filter(
+              (p) => !localNow.panes.some((now) => now.id === p.id),
+            ),
+          ],
+        };
+        let visible = localizeBoard(base(latest), merged, hostId, deviceId);
         for (const edit of queued.slice()) {
           if (receipts.has(edit)) continue;
           try {
@@ -291,6 +337,7 @@ export function createDeckBoardSync({
           }
         }
         publish(visible, "shared");
+        visibleRevision = latest.revision;
         status(ready);
         for (const error of rejected) reportEditError(error);
         break;
@@ -299,9 +346,26 @@ export function createDeckBoardSync({
     } catch (error) {
       fail(error);
     } finally {
+      // Never resubmit a rejected confirmation after reconnect. Only ordinary
+      // edits survive a transport failure, in their original order.
+      if (!saved)
+        for (const update of queued.slice(0, count)) {
+          if (receipts.has(update)) {
+            queued.splice(queued.indexOf(update), 1);
+            settle(update, "rejected");
+          }
+        }
       working = false;
       if (queued.length || (latest && needsMigration(latest)))
         schedule(saved ? 0 : 1_500);
+      else if (!saved && latest && !closed && !unsupported) {
+        // A subscription may have advanced while an unacknowledged write was in flight.
+        try {
+          publishSnapshot(latest);
+        } catch (error) {
+          fail(error);
+        }
+      }
     }
   }
 

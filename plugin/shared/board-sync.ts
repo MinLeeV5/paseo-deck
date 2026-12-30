@@ -41,18 +41,19 @@ export function shareBoard(input: Board): Board {
     ),
     panes: board.panes.map(({ state: _state, sharedUrl, ...pane }): Pane => {
       const t = safeTarget(pane.target);
+      const redact = pane.followedBy || pane.privateTarget;
       if (t.kind === "draft")
         return {
           ...pane,
           title: "本机草稿",
-          target: pane.followedBy ? { kind: "draft", draftId: pane.id } : t,
+          target: redact ? { kind: "draft", draftId: pane.id } : t,
         };
       if (t.kind === "browser")
         return {
           ...pane,
           title: "本机浏览器",
-          ...(!pane.followedBy && sharedUrl ? { sharedUrl } : {}),
-          target: pane.followedBy ? { kind: "browser", browserId: pane.id } : t,
+          ...(!redact && sharedUrl ? { sharedUrl } : {}),
+          target: redact ? { kind: "browser", browserId: pane.id } : t,
         };
       return { ...pane, target: t };
     }),

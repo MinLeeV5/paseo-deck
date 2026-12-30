@@ -23,6 +23,7 @@ import {
 import type { BoardEdit, WriteResult } from "./board-sync.ts";
 
 export type WorkspacePreview = {
+  owner: symbol;
   input: WorkspaceJoin;
   preview: ReturnType<typeof previewWorkspace>;
 };
@@ -49,9 +50,11 @@ async function opaque(id: string) {
     v.toString(16).padStart(2, "0"),
   ).join("");
 }
+class UnsupportedSource extends Error {}
 export const unsupportedMessage =
   "当前设备无法实时读取工作区，可继续单独加入资源。";
 export function workspaceController(port: Port) {
+  const owner = Symbol();
   const { hostId, deviceId, scope, locks } = port;
   let closed = false;
   const errors = new Set<string>();
@@ -71,12 +74,15 @@ export function workspaceController(port: Port) {
     name: string,
   ) {
     const raw = await source.get();
+    if (raw.status === "unsupported")
+      throw new UnsupportedSource(unsupportedMessage);
     if (raw.status !== "ready")
-      throw new Error(
-        raw.status === "unsupported"
-          ? unsupportedMessage
-          : "工作区布局尚未就绪或设备离线，请重试。",
-      );
+      throw new Error("工作区布局尚未就绪或设备离线，请重试。");
+    if (
+      raw.synthesizedEmpty &&
+      boundGroup(port.read(), workspaceId)?.binding?.entries.length
+    )
+      throw new Error("本机工作区布局尚未就绪");
     let focusedEntry: string | null = null;
     const entries: SourceItem[] = [];
     for (const tab of raw.tabs) {
@@ -128,7 +134,7 @@ export function workspaceController(port: Port) {
       bindingId: makeId(),
     };
     const preview = previewWorkspace(port.read(), input);
-    if (preview.kind === "locate") return { input, preview };
+    if (preview.kind === "locate") return { input, preview, owner };
     if (preview.kind === "blocked") throw new Error(noSpace);
     if (!locks || !globalThis.crypto?.subtle)
       throw new Error(unsupportedMessage);
@@ -137,11 +143,12 @@ export function workspaceController(port: Port) {
       await snapshot(await port.source(workspaceId), workspaceId, name),
     );
     if (closed) throw new Error("已切换主机或布局。");
-    return { input, preview: previewWorkspace(port.read(), input) };
+    return { input, preview: previewWorkspace(port.read(), input), owner };
   }
   async function submit(
     { input, preview }: WorkspacePreview,
     moveExisting: boolean,
+    automatic: boolean,
   ) {
     const { workspaceId, name, bindingId } = input;
     const existing = () => boundGroup(port.read(), workspaceId);
@@ -172,7 +179,7 @@ export function workspaceController(port: Port) {
         ...input,
         ...fresh,
         moveExisting,
-        signature: preview.signature,
+        signature: automatic ? undefined : preview.signature,
       };
       const edit = (board: Board) =>
         !closed && writer.held() ? bindWorkspace(board, intent) : board;
@@ -190,11 +197,15 @@ export function workspaceController(port: Port) {
       }
     }
   }
-  function confirm(request: WorkspacePreview, move = false) {
+  function confirm(request: WorkspacePreview, move = false, automatic = false) {
+    if (closed || request.owner !== owner)
+      return Promise.reject(new Error("已切换主机或布局，请重新确认。"));
     const id = request.input.workspaceId;
     const job = pending.get(id);
     if (job) return job;
-    const started = submit(request, move).finally(() => pending.delete(id));
+    const started = submit(request, move, automatic && !move).finally(() =>
+      pending.delete(id),
+    );
     pending.set(id, started);
     return started;
   }
@@ -237,11 +248,12 @@ export function workspaceController(port: Port) {
         }
         if (!source) {
           starting = true;
-          source = await port.source(workspaceId);
+          const available = await port.source(workspaceId);
           if (stopped) return;
-          unsubscribe = source.subscribe(() => {
+          unsubscribe = available.subscribe(() => {
             if (!stopped) retry(20);
           });
+          source = available;
           starting = false;
         }
         const current = boundGroup(port.read(), workspaceId)?.binding;
@@ -276,9 +288,14 @@ export function workspaceController(port: Port) {
           valid() ? reconcileWorkspace(board, event, data) : board,
         );
         status(id, false);
-      } catch {
-        starting = false;
+      } catch (error) {
         if (!stopped && token === seq) {
+          starting = false;
+          if (error instanceof UnsupportedSource) {
+            unsubscribe?.();
+            unsubscribe = undefined;
+            source = undefined;
+          }
           status(id, true);
           retry();
         }

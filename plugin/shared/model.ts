@@ -69,6 +69,8 @@ const storedPane = z.object({
   title: z.string(),
   target: targetSchema,
   followedBy: z.string().min(1).optional(),
+  // Moving a native private tab to a free split must not expose its native ID.
+  privateTarget: z.literal(true).optional(),
   state: z.json().optional(),
   deviceId: z.string().min(1).optional(),
   sharedUrl: webUrl.optional(),
@@ -442,6 +444,16 @@ export function removeWorkspaceTabs(
     emptySplitBehavior: options?.keepEmptyGroups ? "keep" : "collapse",
   });
 }
+export function promotePane(pane: Pane): Pane {
+  if (!pane.followedBy) return pane;
+  const deviceOnly =
+    pane.target.kind === "draft" || pane.target.kind === "browser";
+  return {
+    ...pane,
+    followedBy: undefined,
+    ...(deviceOnly ? { privateTarget: true as const } : {}),
+  };
+}
 export function moveTab(
   board: Board,
   tabId: string,
@@ -512,9 +524,7 @@ export function moveTab(
   return reconcileBoardLayout({
     ...board,
     panes: pane?.followedBy
-      ? board.panes.map((p) =>
-          p === pane ? { ...p, followedBy: undefined } : p,
-        )
+      ? board.panes.map((p) => (p === pane ? promotePane(p) : p))
       : board.panes,
     groups:
       options?.keepEmptySource || source.binding

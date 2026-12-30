@@ -33,7 +33,12 @@ export type RawTab = z.infer<typeof tabSchema> & {
   registeredContext?: "workspace" | "agent";
 };
 type MainTabs =
-  | { status: "ready"; tabs: RawTab[]; focusedTabId: string | null }
+  | {
+      status: "ready";
+      tabs: RawTab[];
+      synthesizedEmpty?: boolean;
+      focusedTabId: string | null;
+    }
   | { status: "pending" | "invalid" };
 export type WorkspaceSnapshot =
   | MainTabs
@@ -322,10 +327,12 @@ export function openSource(
         const snapshot = source.get();
         const result = unavailable() ?? readMainTabs(snapshot, true);
         if (result.status !== "ready") return result;
+        let verified = source === native;
         const extras = new Map<string, RawTab>();
         if (supplemental) {
           try {
             const local = readMainTabs(supplemental.get(), true);
+            if (local.status === "ready") verified = true;
             if (local.status === "ready")
               for (const tab of local.tabs) extras.set(tab.id, tab);
           } catch {
@@ -334,6 +341,11 @@ export function openSource(
         }
         return {
           ...result,
+          ...(!verified &&
+          result.tabs.length > 0 &&
+          result.tabs.every((t) => t.panelId === "paseo/new_tab")
+            ? { synthesizedEmpty: true }
+            : {}),
           tabs: result.tabs.map((tab) =>
             safeWorkspaceTab(
               supplementWorkspaceTab(tab, extras.get(tab.id)),
