@@ -82,7 +82,11 @@ In the selected workspace, **新建 Agent** (New Agent) opens a draft. Send the 
 
 On Paseo Desktop builds that support the in-app browser, choose **浏览器** (Browser) in the add panel. **新建浏览器** (New Browser) opens a blank tab in the selected split. Search by title or URL to add a page already open in that workspace. Pages opened in Paseo from a Deck conversation appear in its split, with background opens preserving the conversation's focus. Closing a browser tab in Deck leaves the page available in its original workspace.
 
-Right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser), or follow an HTML file link in a Deck conversation on desktop. Links with line numbers open the source. The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
+Right-click a browser, shared link, or file preview Tab and choose **使用默认浏览器打开** (Open in default browser) to open the page in your system browser and keep the Deck Tab open. The option is disabled for blank pages and pages without a valid HTTP(S) address.
+
+On desktop, click a workspace HTML link or file card in a Deck conversation to open a browser Tab in the same split. The conversation stays open. Clicking the same file again returns to its existing preview. Links with line numbers open the source.
+
+You can also right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser). The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
 
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 

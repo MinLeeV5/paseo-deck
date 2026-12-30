@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   browserDestination,
   browserTabBridge,
+  browserTabPage,
   createDeckBrowserTab,
   observeBrowserTabs,
   workspaceBrowserTabs,
@@ -68,6 +69,39 @@ function nativeTabs() {
 }
 
 const browser = (browserId) => ({ kind: "browser", browserId });
+
+test("the browser menu reads the selected tab again after navigation", () => {
+  const { bridge, browsersById } = nativeTabs();
+  const pane = {
+    target: browser("background"),
+    sharedUrl: "https://example.org/previously-shared",
+  };
+  browsersById.active = { title: "Active", url: "https://example.org/active" };
+  const read = () => browserTabPage(pane, bridge, false);
+  assert.equal(read(), null);
+  browsersById.background = { title: "First", url: "https://example.org/one" };
+  assert.equal(read().url, browsersById.background.url);
+  const url = "http://localhost:5173/two?tab=issues#latest";
+  browsersById.background = { title: " Second ", url };
+  assert.deepEqual(read(), { title: "Second", url });
+  for (const url of ["about:blank", "file:///tmp/a", "javascript:void(0)"]) {
+    browsersById.background = { title: "", url };
+    assert.equal(read(), null);
+  }
+});
+
+test("shared pages never use a matching browser ID on the receiving device", () => {
+  const { bridge, browsersById } = nativeTabs();
+  browsersById.same = { title: "Private", url: "https://example.org/local" };
+  const url = "https://example.org/shared";
+  const pane = { title: "Shared", target: browser("same"), sharedUrl: url };
+  assert.equal(browserTabPage(pane, bridge, true).url, url);
+  assert.equal(browserTabPage({ target: pane.target }, bridge, true), null);
+  const link = { title: "Link", target: { kind: "web_link", url } };
+  assert.equal(browserTabPage(link, bridge, false).url, url);
+  const web = { ...bridge, hasPanel: () => false };
+  assert.equal(browserTabPage(pane, web, false).url, url);
+});
 
 test("native browser observation scopes new tabs and keeps background intent", () => {
   const { state, bridge } = nativeTabs();

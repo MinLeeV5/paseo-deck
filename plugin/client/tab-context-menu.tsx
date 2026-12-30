@@ -1,18 +1,26 @@
-import { usePaseo } from "@getpaseo/plugin/client";
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import {
+  usePaseo,
+  useRpc,
+  type PluginScreenProps,
+} from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Text, type PressableProps } from "react-native";
 import { mobilePageUrl } from "../shared/mobile-deck";
 import type { Pane, RelatedTabs, Target } from "../shared/model";
-import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
+import {
+  isPreviewablePath,
+  previewRelativePath,
+  resolvePreviewUrlRpc,
+} from "../shared/file-preview";
 import type { DeckPreferences } from "../shared/settings";
 import {
   editBoard,
   tabIsOnAnotherDevice,
   useBoardSyncStatus,
 } from "./board-state";
-import { browserTabBridge } from "./browser-tabs";
+import { browserTabPage } from "./browser-tabs";
 import type { Directory } from "./directory";
 import type { NativeBridge } from "./native-types";
 import type { TabMutationClient } from "./tab-menu-types";
@@ -31,6 +39,59 @@ const icons = {
   globe: "Globe",
   x: "X",
 } as const;
+
+function DefaultBrowserMenuItem({
+  pane,
+  bridge,
+  theme,
+  testID,
+  run,
+}: {
+  pane: Pane;
+  bridge: NativeBridge;
+  theme: PluginScreenProps["theme"];
+  testID: string;
+  run(action: () => Promise<void>): void;
+}) {
+  const resolvePreview = useRpc(resolvePreviewUrlRpc);
+  const local = bridge.useIsLocalDaemon(pane.serverId);
+  const { target } = pane;
+  const preview = target.kind === "file" && target.preview;
+  const readPage = () =>
+    browserTabPage(pane, bridge, tabIsOnAnotherDevice(pane));
+  const open = async () => {
+    // Resolve temporary preview URLs only on demand. Never save them to Deck.
+    let url;
+    if (preview) {
+      const result = await resolvePreview({
+        workspaceId: pane.workspaceId,
+        path: target.path,
+        lan: !local,
+      });
+      url = mobilePageUrl(result.url);
+    } else {
+      url = readPage()?.url;
+    }
+    if (!url) throw new Error("此网页没有可用的 HTTP 或 HTTPS 链接。");
+    await bridge.openExternalUrl(url);
+  };
+  return (
+    <bridge.MenuItem
+      testID={`${testID}-open-in-default-browser`}
+      disabled={!preview && !readPage()}
+      onSelect={() => run(open)}
+      leading={
+        <Icon
+          name="ExternalLink"
+          size={16}
+          color={theme.colors.foregroundMuted}
+        />
+      }
+    >
+      使用默认浏览器打开
+    </bridge.MenuItem>
+  );
+}
 
 export function TabContextMenu({
   onOpen,
@@ -152,24 +213,23 @@ export function TabContextMenu({
   if (
     pane.target.kind === "browser" &&
     !tabIsOnAnotherDevice(pane) &&
+    bridge.hasPanel("browser") &&
     sync.status === "ready"
   ) {
-    const { browserId } = pane.target;
-    const store = browserTabBridge(bridge)?.useBrowserStore;
-    const page = store?.getState().browsersById[browserId];
+    const readPage = () => browserTabPage(pane, bridge, false);
     entries.push({
       kind: "item",
       key: "send-browser-to-mobile",
       label: "同步此网页链接",
       icon: "smartphone",
-      disabled: !page || !mobilePageUrl(page.url),
+      disabled: !readPage(),
       testID: `${testID}-send-browser-to-mobile`,
       onSelect: () =>
         run(async () => {
-          const current = store?.getState().browsersById[browserId];
-          const url = current && mobilePageUrl(current.url);
-          if (!url) throw new Error("此网页没有可用的 HTTP 或 HTTPS 链接。");
-          const title = current.title.trim() || url;
+          const current = readPage();
+          if (!current)
+            throw new Error("此网页没有可用的 HTTP 或 HTTPS 链接。");
+          const { url, title } = current;
           editBoard(pane.serverId, (board) => ({
             ...board,
             panes: board.panes.map((item) =>
@@ -277,6 +337,19 @@ export function TabContextMenu({
           sheetTitle={title}
           pages={openWith.pages}
         >
+          {(pane.target.kind === "browser" ||
+            pane.target.kind === "web_link" ||
+            (pane.target.kind === "file" && pane.target.preview)) && (
+            <QueryClientProvider client={bridge.queryClient}>
+              <DefaultBrowserMenuItem
+                pane={pane}
+                bridge={bridge}
+                theme={theme}
+                testID={testID}
+                run={run}
+              />
+            </QueryClientProvider>
+          )}
           {entries.map((entry) => {
             if (entry.kind === "separator")
               return <bridge.MenuSeparator key={entry.key} />;

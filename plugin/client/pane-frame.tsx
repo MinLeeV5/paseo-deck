@@ -723,6 +723,7 @@ export const PaneFrame = memo(function PaneFrame({
     visited.current &&
     (supported ? (
       <NativePane
+        frame={frame}
         tabId={nativeTabId}
         bridge={bridge}
         pane={pane}

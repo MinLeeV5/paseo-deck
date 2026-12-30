@@ -39,6 +39,15 @@ export function OpenFileInBrowser({ workspaceId, path, theme }: FileProps) {
   );
 }
 
+export function canEmbedFilePreview(bridge: NativeBridge) {
+  return Boolean(
+    bridge.getIsElectron?.() &&
+      bridge.hasPanel("browser") &&
+      bridge.createWorkspaceBrowser &&
+      bridge.useBrowserStore,
+  );
+}
+
 // The file is shared like any other workspace file. A browser for it belongs
 // only to this mounted pane, not to the native workspace's list of open tabs.
 export function FilePreview({
@@ -56,12 +65,7 @@ export function FilePreview({
   children(browserId: string): ReactNode;
 }) {
   const resolve = useRpc(resolvePreviewUrlRpc);
-  const embedded = Boolean(
-    bridge.getIsElectron?.() &&
-      bridge.hasPanel("browser") &&
-      bridge.createWorkspaceBrowser &&
-      bridge.useBrowserStore,
-  );
+  const embedded = canEmbedFilePreview(bridge);
   const preview = useQuery({
     queryKey: ["deck-file-preview", serverId, workspaceId, path],
     queryFn: () => resolve({ workspaceId, path }),
