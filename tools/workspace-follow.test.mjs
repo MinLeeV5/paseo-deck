@@ -214,7 +214,7 @@ test("after window handoff a retry reacquires an unsupported source and rejects 
   assert.ok(failed.has(join.bindingId), "prior menu snapshots stay immutable");
 });
 
-test("one click binds a workspace without navigating or asking for a second confirmation", async (t) => {
+test("concurrent joins return the same committed split for navigation", async (t) => {
   const c = context();
   t.after(() => c.controller.dispose());
   const [left, right] = await Promise.all([

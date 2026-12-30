@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type KeyboardEvent,
@@ -36,6 +37,7 @@ import {
 import { MobileResourceIcon } from "./resource-icon";
 import { useDirectory } from "../directory";
 import { focusControl, scheduleFrame } from "../web";
+import { workspaceEntry } from "../workspace-join";
 import {
   type CardDetails,
   localCardKey,
@@ -127,6 +129,7 @@ function MobileHostDeck({
   theme,
   navigation,
   layout,
+  params = {},
 }: PluginScreenProps) {
   const { colors } = theme;
   const toast = useToast();
@@ -286,6 +289,18 @@ function MobileHostDeck({
     setSheet(null);
     setError(null);
   }, []);
+  const handledEntry = useRef("");
+  useEffect(() => {
+    if (!params.bindingId) return;
+    const entry = `${params.bindingId}:${params.request ?? ""}`;
+    if (handledEntry.current === entry) return;
+    const target = workspaceEntry(board.groups, params.bindingId);
+    if (!target) return;
+    handledEntry.current = entry;
+    closeDrawer();
+    setLastGroup(target.groupId);
+    setView({ ...defaultHome, groupId: target.groupId });
+  }, [params.bindingId, params.request, board.groups, closeDrawer]);
   const parent = drawer?.type === "resource" ? drawer.parent : undefined;
   const backToParent = useCallback(
     (parent: MobileCard) => {

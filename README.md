@@ -100,7 +100,7 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ## Follow an entire workspace in one split
 
-Hover over a workspace in Paseo’s left sidebar and click the small **Deck icon** to the left of Archive. This adds the workspace in one click and leaves the current page open. The action disappears once the workspace is bound. Its split number, such as `Deck 1`, stays below the workspace name. To add just one conversation, use **加入 Deck** on the Agent page.
+Hover over a workspace in Paseo’s left sidebar and click the small **Deck icon** to the left of Archive. Once the workspace is added, Deck opens at its split with the selected Tab in focus. For an empty workspace, focus moves to the split’s **＋** button. The action disappears once the workspace is bound. Its split number, such as `Deck 1`, stays below the workspace name. To add just one conversation, use **加入 Deck** on the Agent page.
 
 Deck combines the open main-area Tabs from all panes of that workspace. When an existing split contains only its Tabs, Deck reuses the split and preserves the selection. When the split also contains Tabs from other workspaces, only the selected workspace’s Tabs move into an empty or new split. If all eight slots are occupied and there is no suitable split, the layout stays unchanged.
 

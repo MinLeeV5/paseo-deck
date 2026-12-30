@@ -1,6 +1,5 @@
-import { workspaceBadgeLabel } from "./workspace-join";
+import { focusOpenDeck, workspaceBadgeLabel } from "./workspace-join";
 import { bridgeInfoRpc } from "../shared/bridge";
-import { workspaceFor } from "./board-state";
 import { installWorkspaceRowButton, workspaceLocks } from "./web";
 import { workspaceLabel } from "./directory";
 import {
@@ -31,7 +30,9 @@ import {
   editBoard,
   joinAgentToDeck,
   readBoardSnapshot,
+  rememberBoardFocus,
   subscribeBoardSnapshot,
+  workspaceFor,
 } from "./board-state";
 import {
   NATIVE_DECK_JOIN,
@@ -99,6 +100,51 @@ export function installNativeDeckEntries(
         params: { tabId: paneId, request: requestId() },
       });
   };
+  let latestWorkspaceRequest = "";
+  const joinWorkspace = async (
+    host: string,
+    workspaceId: string,
+    name: string,
+    waitForCreation = false,
+  ) => {
+    const request = requestId();
+    latestWorkspaceRequest = request;
+    for (let n = 0; ; n++) {
+      if (
+        stopped ||
+        host !== hostId ||
+        (waitForCreation && !workspaces.has(workspaceId))
+      )
+        return;
+      let groupId: string;
+      try {
+        groupId = await workspaceFor(host).join(workspaceId, name);
+      } catch (error) {
+        if (
+          !waitForCreation ||
+          n === 11 ||
+          !(error instanceof Error) ||
+          !/尚未就绪|正在连接/.test(error.message)
+        )
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        continue;
+      }
+      if (stopped || host !== hostId || request !== latestWorkspaceRequest)
+        return;
+      const binding = readBoardSnapshot(host).groups.find(
+        (g) => g.id === groupId,
+      )?.binding;
+      if (binding?.workspaceId !== workspaceId) return;
+      rememberBoardFocus(host, groupId);
+      if (focusOpenDeck(host, binding.id)) return;
+      client.openScreen({
+        screenId: "main",
+        params: { bindingId: binding.id, request },
+      });
+      return;
+    }
+  };
   const requestWorkspace = async (
     host: string,
     workspaceId: string,
@@ -107,7 +153,8 @@ export function installNativeDeckEntries(
     if (stopped || host !== hostId) return;
     const workspace = workspaces.get(workspaceId);
     try {
-      await workspaceFor(host).join(
+      await joinWorkspace(
+        host,
         workspaceId,
         workspace ? workspaceLabel(workspace) : (fallbackName ?? workspaceId),
       );
@@ -170,27 +217,14 @@ export function installNativeDeckEntries(
           `加入 Deck 失败：${error instanceof Error ? error.message : String(error)}。可通过命令中心重试。`,
         ),
       ),
-    async (workspace) => {
-      if (!hostId || stopped) return;
-      const host = hostId;
-      for (let n = 0; n < 12; n++) {
-        if (stopped || hostId !== host || !workspaces.has(workspace.id)) return;
-        try {
-          await workspaceFor(host).join(
-            workspace.id,
-            workspaceLabel(workspace),
-          );
-          return;
-        } catch (error) {
-          if (
-            n === 11 ||
-            !(error instanceof Error) ||
-            !/尚未就绪|正在连接/.test(error.message)
-          )
-            throw error;
-          await new Promise((resolve) => setTimeout(resolve, 350));
-        }
-      }
+    (workspace) => {
+      if (hostId)
+        return joinWorkspace(
+          hostId,
+          workspace.id,
+          workspaceLabel(workspace),
+          true,
+        );
     },
   );
   const automaticTitles = createWorkspaceAutoTitles(

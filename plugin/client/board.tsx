@@ -7,6 +7,7 @@ import {
 import { retargetWorkspacePane } from "../shared/workspace-reconcile";
 import { boardDeviceId } from "./board-state";
 import { closeDeckGroup } from "./workspace-close";
+import { registerWorkspaceFocus, workspaceEntry } from "./workspace-join";
 import { pendingEdits } from "./pending-edits";
 import { PendingEditsView } from "./pending-edits-view";
 import { beforeBoardReplace } from "./board-state";
@@ -566,11 +567,34 @@ function HostBoard({
     () => showPicker(visibleGroup ?? groupFocus),
     [showPicker, visibleGroup, groupFocus],
   );
+  const revealWorkspace = useCallback(
+    (bindingId: string) => {
+      const target = workspaceEntry(
+        readBoardSnapshot(host.id).groups,
+        bindingId,
+      );
+      if (!target) return false;
+      setEditing(null);
+      setPicker(null);
+      actionOwner.current = target.tabId;
+      setFocusedGroup(target.groupId);
+      setMaximized((current) => (current ? target.groupId : null));
+      scheduleFrame(() => focusControl(target.control));
+      return true;
+    },
+    [host.id],
+  );
+  useLayoutEffect(() => {
+    if (routeActive && bridge.data)
+      return registerWorkspaceFocus(host.id, revealWorkspace);
+  }, [host.id, bridge.data, routeActive, revealWorkspace]);
   const handledEntry = useRef("");
   useEffect(() => {
-    const entry = params.tabId
-      ? `tab:${params.tabId}:${params.request ?? ""}`
-      : "";
+    const entry = params.bindingId
+      ? `binding:${params.bindingId}:${params.request ?? ""}`
+      : params.tabId
+        ? `tab:${params.tabId}:${params.request ?? ""}`
+        : "";
     if (
       !entry ||
       !bridge.data ||
@@ -578,19 +602,21 @@ function HostBoard({
       handledEntry.current === entry
     )
       return;
-    if (params.tabId && groupOf(params.tabId)) {
+    if (params.bindingId) {
+      if (revealWorkspace(params.bindingId)) handledEntry.current = entry;
+    } else if (params.tabId && groupOf(params.tabId)) {
       handledEntry.current = entry;
       selectTab(params.tabId);
       scheduleFrame(() => focusControl(`split-tab-${params.tabId}`));
     }
   }, [
+    params.bindingId,
     params.tabId,
     params.request,
     bridge.data,
     routeActive,
-    showPicker,
-    groupFocus,
-    visibleGroup,
+    board.groups,
+    revealWorkspace,
     groupOf,
     selectTab,
   ]);
