@@ -86,7 +86,7 @@ Right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open
 
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 
-Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. Archiving a workspace closes its Deck Tabs and automatically collapses any splits that become empty.
+Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. After a workspace is archived, Deck removes its binding and all its Tabs across splits. Other workspaces keep their Tabs, and empty splits follow your layout preference. On hosts that support archive lookup, Deck also checks for missed archives when reconnecting.
 
 Agent Tabs overlay Paseo's native status on the workspace icon: a running spinner, a green unread dot, a yellow input / approval alert, or a red failure dot. Background Tabs update before their conversation is opened, and tooltips include the status. Read behavior comes from the native conversation; focusing a pending question or approval does not dismiss its alert.
 

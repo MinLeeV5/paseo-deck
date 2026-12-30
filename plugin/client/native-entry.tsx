@@ -399,7 +399,10 @@ export function installNativeDeckEntries(
                 .then((latest) => {
                   if (!stopped && hostId === id && latest === null)
                     editBoard(id, (current) =>
-                      removeWorkspaceTabs(current, id, workspaceId),
+                      removeWorkspaceTabs(current, id, workspaceId, {
+                        keepEmptyGroups:
+                          readDeckSettings(id).emptySplitBehavior === "keep",
+                      }),
                     );
                 })
                 .catch(() => {

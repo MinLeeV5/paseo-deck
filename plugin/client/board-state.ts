@@ -1,4 +1,5 @@
 import { workspaceController } from "./workspace-follow";
+import { observeWorkspaceArchives } from "./workspace-archives";
 import { openSource } from "./workspace-layout-source";
 import { workspaceLocks, loadNativeBridge, listenForLocalBoard } from "./web";
 import { bridgeInfoRpc } from "../shared/bridge";
@@ -273,8 +274,17 @@ export function installDeckBoardSync(client: PluginClientContext) {
       },
     });
     controllers.set(hostId, controller);
+    const stopArchives = observeWorkspaceArchives(
+      client,
+      hostId,
+      read,
+      boards.subscribe,
+      (update) => editBoard(hostId, update),
+      () => readDeckSettings(hostId).emptySplitBehavior === "keep",
+    );
     cleanFollowers.set(hostId, () => {
       live = false;
+      stopArchives();
       stop?.();
       controller.dispose();
       controllers.delete(hostId);

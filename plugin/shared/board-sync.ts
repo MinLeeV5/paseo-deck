@@ -179,6 +179,15 @@ export const watchDeckBoard =
       })
     : undefined;
 
+export const watchWorkspaceArchives =
+  typeof defineSubscription === "function"
+    ? defineSubscription({
+        name: "board.workspace-archives",
+        input: z.object({ workspaceIds: z.array(z.string().min(1)) }),
+        event: z.object({ workspaceId: z.string().min(1) }),
+      })
+    : undefined;
+
 // An independent layout stays on the device. Only register its Agent IDs
 // for as long as the client is connected and auto-correction is enabled.
 export const watchLocalAgentTitles =
