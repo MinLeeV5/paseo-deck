@@ -1,3 +1,4 @@
+import { boardCache } from "./board-cache";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -64,24 +65,24 @@ export function tabIsOnAnotherDevice(pane: Pane) {
 }
 
 const legacyKey = (hostId: string) => `paseo-deck:board:${hostId}`;
-const cacheKey = (hostId: string) => `paseo-deck:shared-board:${hostId}`;
-function readLocalBoard(key: string) {
+const cache = boardCache(storage);
+const errors = new Map<string, string>();
+const reload = new Map<string, () => void>();
+const load = (hostId: string) => {
   try {
-    const raw = storage(key);
-    return raw ? restoreBoard(JSON.parse(raw)) : null;
-  } catch {
-    return null;
+    const board = cache.read(
+      hostId,
+      readLocalBoardSyncEnabled() ? "shared" : "local",
+    );
+    errors.delete(hostId);
+    return board ?? emptyBoard;
+  } catch (error) {
+    errors.set(hostId, String(error));
+    return emptyBoard;
   }
-}
+};
 const boards = createBoardStore(
-  (hostId) =>
-    readLocalBoardSyncEnabled()
-      ? (readLocalBoard(cacheKey(hostId)) ??
-        readLocalBoard(legacyKey(hostId)) ??
-        emptyBoard)
-      : (readLocalBoard(legacyKey(hostId)) ??
-        readLocalBoard(cacheKey(hostId)) ??
-        emptyBoard),
+  load,
   (hostId) => readDeckSettings(hostId).autoEqualizeSplits,
 );
 const states = new Map<string, BoardSyncStatus>();
@@ -106,17 +107,17 @@ export function useBoardSyncStatus(hostId: string) {
   );
 }
 export function refreshBoardSync(hostId: string) {
+  if (errors.has(hostId)) return reload.get(hostId)?.();
   return sessions.get(hostId)?.refresh();
 }
 
 function publish(hostId: string, board: Board, mode: "local" | "shared") {
+  cache.save(hostId, mode, board);
   boards.replace(hostId, board);
-  const data = JSON.stringify(board);
-  storage(cacheKey(hostId), data);
-  if (mode === "local") storage(legacyKey(hostId), data);
 }
 
 export function editBoard(hostId: string, update: BoardEdit): Board {
+  if (errors.has(hostId)) throw new Error(errors.get(hostId));
   const session = sessions.get(hostId);
   if (session) return session.edit(update);
   const next = boards.publish(hostId, update(boards.read(hostId)));
@@ -234,10 +235,14 @@ export function installDeckBoardSync(client: PluginClientContext) {
   };
   const connectHost = (hostId: string) => {
     if (sessionCleanups.has(hostId)) return;
+    reload.set(hostId, () => connectHost(hostId));
+    const cached = load(hostId);
+    if (errors.has(hostId)) {
+      setStatus(hostId, { status: "error", error: errors.get(hostId)! });
+      return;
+    }
+    boards.replace(hostId, cached);
     if (!readLocalBoardSyncEnabled()) {
-      const localBoard =
-        readLocalBoard(legacyKey(hostId)) ?? boards.read(hostId);
-      publish(hostId, localBoard, "local");
       setStatus(hostId, { status: "local" });
       observeLocalTitles(hostId);
       return;
@@ -246,7 +251,13 @@ export function installDeckBoardSync(client: PluginClientContext) {
       setStatus(hostId, { status: "local" });
       return;
     }
-    const legacy = readLocalBoard(legacyKey(hostId));
+    let legacy: Board | null = null;
+    try {
+      const raw = storage(legacyKey(hostId));
+      if (raw) legacy = restoreBoard(JSON.parse(raw));
+    } catch {
+      /* Never import a damaged legacy value. */
+    }
     const session = createDeckBoardSync({
       hostId,
       deviceId: boardDeviceId(),
@@ -315,6 +326,8 @@ export function installDeckBoardSync(client: PluginClientContext) {
       stopSyncToggle();
       for (const hostId of Array.from(connectedHosts)) {
         disconnectHost(hostId);
+        reload.delete(hostId);
+        errors.delete(hostId);
         states.delete(hostId);
       }
       connectedHosts.clear();

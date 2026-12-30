@@ -1,6 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
-  deckBoardSettings,
+  installationBoardSettings,
   readDeckBoardRpc,
   watchDeckBoard,
   type DeckBoardState,
@@ -8,13 +8,26 @@ import {
 import { mobileDeckSettings } from "../shared/mobile-deck.ts";
 
 export function registerDeckBoard(server: PluginServerContext) {
-  const settings = server.registerSettings?.(deckBoardSettings);
   const mobile = server.registerSettings?.(mobileDeckSettings);
+  const legacyRead = mobile?.read().catch(() => null);
+  const store = installationBoardSettings(async () => {
+    const state = await legacyRead;
+    if (state?.status !== "ready") throw new Error("无法读取旧移动端布局");
+    return state.values.cards;
+  });
+  const settings = server.registerSettings?.(store.definition);
+  void settings?.read().then(
+    (state) => {
+      if (state.status !== "ready") store.block();
+    },
+    () => store.block(),
+  );
   async function readBoard(): Promise<DeckBoardState> {
     if (!settings) return { status: "unsupported" } as const;
     const state = await settings.read();
     if (state.status !== "ready" || state.values.board) return state;
     const legacy = await mobile?.read();
+    if (legacy?.status === "invalid") return legacy;
     return {
       ...state,
       legacyCards: legacy?.status === "ready" ? legacy.values.cards : [],

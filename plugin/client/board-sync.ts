@@ -49,7 +49,15 @@ function localizeBoard(
     const previous = byId.get(pane.id);
     if (!previous || previous.workspaceId !== pane.workspaceId)
       return { ...pane, serverId: hostId };
+    const privateView =
+      !!pane.followedBy &&
+      pane.deviceId === deviceId &&
+      previous.deviceId === deviceId &&
+      previous.followedBy === pane.followedBy &&
+      previous.target.kind === pane.target.kind &&
+      (pane.target.kind === "browser" || pane.target.kind === "draft");
     const sameTarget =
+      privateView ||
       JSON.stringify(previous.target) === JSON.stringify(pane.target) ||
       (pane.target.kind === "draft" &&
         previous.target.kind === "draft" &&
@@ -59,6 +67,7 @@ function localizeBoard(
     const next = {
       ...pane,
       serverId: hostId,
+      title: privateView ? previous.title : pane.title,
       target: sameTarget ? previous.target : pane.target,
       state: sameTarget ? (previous.state ?? pane.state) : pane.state,
     };
@@ -70,6 +79,7 @@ function localizeBoard(
       next.deviceId === previous.deviceId &&
       next.sharedUrl === previous.sharedUrl &&
       next.presentation === previous.presentation &&
+      next.followedBy === previous.followedBy &&
       next.openerTabId === previous.openerTabId
       ? previous
       : next;
@@ -122,7 +132,9 @@ export function createDeckBoardSync({
       ? reconcileBoardLayout(legacyBoard)
       : null;
   const shouldSeedDesktop = (snapshot: DeckBoardSnapshot) =>
-    desktop !== null && !snapshot.values.desktopLayout;
+    desktop !== null &&
+    !snapshot.values.desktopLayout &&
+    !snapshot.values.board?.groups.some((g) => g.binding);
   const base = (snapshot: DeckBoardSnapshot) => {
     const shared = snapshot.values.board;
     const seed = shouldSeedDesktop(snapshot) ? desktop : null;
