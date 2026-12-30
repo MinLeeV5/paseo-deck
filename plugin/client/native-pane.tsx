@@ -17,7 +17,7 @@ import { useToast } from "@getpaseo/plugin/client/ui";
 import type { Pane, Target } from "../shared/model";
 import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
 import { canEmbedFilePreview, FilePreview } from "./file-preview";
-import { agentHtmlPath, onAgentHtmlLink } from "./agent-html-links";
+import { agentFileTarget, onAgentFileLink } from "./agent-file-links";
 import { shortcutDigit, type ShortcutEvent } from "../shared/shortcuts";
 import {
   createNativeWorkspaceRef,
@@ -450,16 +450,16 @@ function NativePaneContent({
   );
   useEffect(() => {
     if (!active || !agentId || !frame || !canEmbedFilePreview(bridge)) return;
-    return onAgentHtmlLink(
+    return onAgentFileLink(
       frame.current,
       (href) =>
-        agentHtmlPath(
+        agentFileTarget(
           href,
           pane.serverId,
           workspaceRoot,
           paseo.agents.ref(agentId).current()?.cwd,
         ),
-      (path) => openFile({ path }),
+      (target) => openFile(target),
     );
   }, [
     active,

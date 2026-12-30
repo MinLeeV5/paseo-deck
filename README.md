@@ -84,7 +84,7 @@ On Paseo Desktop builds that support the in-app browser, choose **浏览器** (B
 
 Right-click a browser, shared link, or file preview Tab and choose **使用默认浏览器打开** (Open in default browser) to open the page in your system browser and keep the Deck Tab open. The option is disabled for blank pages and pages without a valid HTTP(S) address.
 
-On desktop, click a workspace HTML link or file card in a Deck conversation to open a browser Tab in the same split. The conversation stays open. Clicking the same file again returns to its existing preview. Links with line numbers open the source.
+On desktop, click a workspace file link or file card in a Deck conversation to open a Deck Tab in the same split. The conversation stays open. HTML, images, PDF and media preview in a browser Tab; text, Markdown and other files open in a file Tab, with line-numbered links jumping to that line. Clicking the same file again returns to its existing Tab.
 
 You can also right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser). The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
 
