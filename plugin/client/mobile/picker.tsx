@@ -19,12 +19,16 @@ import {
   cardForWorkspace,
   projectIdentity,
   workspaceIdentity,
+  workspaceTabAgents,
+  workspaceTabIdentity,
 } from "./data";
+import { MobileAgentCreator } from "./agent-creator";
 import { MobileResourceIcon } from "./resource-icon";
 import {
   MobileAction,
   MobileCategories,
   MobileMessage,
+  MobileSheet,
   MobileProjectIcon,
   kindLabels,
   mobileKinds,
@@ -135,6 +139,12 @@ export function MobilePicker({
   saving,
   error,
   onAdd,
+  onCreated,
+  onClose,
+  expanded,
+  destination,
+  defaultWorkspaceId,
+  defaultAgentId,
 }: {
   hostId: string;
   theme: MobileTheme;
@@ -145,8 +155,16 @@ export function MobilePicker({
   saving: boolean;
   error: string | null;
   onAdd(cards: MobileCard[]): void;
+  onCreated(card: MobileCard): boolean;
+  onClose(): void;
+  expanded: boolean;
+  destination: ReactNode;
+  defaultWorkspaceId?: string;
+  defaultAgentId?: string;
 }) {
   const { colors } = theme;
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState(initialKind);
   const [query, setQuery] = useState("");
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
@@ -158,6 +176,18 @@ export function MobilePicker({
   const listDirectory = useRpc(mobileDirectoryRpc);
   const workspaces = activeWorkspaces(directory);
   const workspace = workspaces.find((entry) => entry.id === workspaceId);
+  const agents = useMemo(
+    () => workspaceTabAgents(directory?.agents ?? [], defaultAgentId),
+    [directory?.agents, defaultAgentId],
+  );
+  const workspaceIcon = (source: PaseoWorkspace, size = 28) => (
+    <MobileResourceIcon
+      theme={theme}
+      hostId={hostId}
+      size={size}
+      resource={workspaceTabIdentity(source, directory, agents.get(source.id))}
+    />
+  );
   const selectedCards = Object.values(selected);
   const saved = useMemo(() => new Set(cards.map(mobileCardKey)), [cards]);
   const pendingRunningCards = useMemo(() => {
@@ -302,25 +332,14 @@ export function MobilePicker({
     setAddressError(null);
   }
 
-  const grouped = groupedWorkspaces(workspaces, (source) => {
+  const grouped = groupedWorkspaces(creating ? [] : workspaces, (source) => {
     const origin = workspaceLabel(source);
     if (workspaceList) {
-      const identity = workspaceIdentity(source);
       return matches(origin) ? (
         <ChoiceRow
           theme={theme}
           label={source.title || source.name}
-          leading={
-            <MobileResourceIcon
-              resource={{
-                ...identity,
-                ...projectIdentity(identity, directory, source),
-              }}
-              hostId={hostId}
-              theme={theme}
-              size={26}
-            />
-          }
+          leading={workspaceIcon(source)}
           testID="mobile-workspace-choice"
           onPress={() => setWorkspace(source.id)}
         />
@@ -341,7 +360,7 @@ export function MobilePicker({
   );
   const showProjectGroups = workspaceList || !needsWorkspace;
 
-  return (
+  const list = (
     <View style={s.fill}>
       <View style={[s.pageInset, { gap: 8, paddingBottom: 7 }]}>
         <MobileCategories
@@ -365,31 +384,42 @@ export function MobilePicker({
               onChangeText={setQuery}
               style={[
                 s.input,
-                { color: colors.foreground, borderColor: colors.border },
+                {
+                  flexBasis: 0,
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                },
               ]}
             />
           )}
-          <MobileAction
-            theme={theme}
-            label={workspace?.title || workspace?.name || "全部空间"}
-            testID="mobile-workspace-filter"
-            icon="Folder"
-            onPress={() => {
-              setQuery("");
-              setChoosingWorkspace(!workspaceList);
-            }}
-          />
+          <View style={{ maxWidth: "56%" }}>
+            <MobileAction
+              theme={theme}
+              label={workspace?.title || workspace?.name || "全部空间"}
+              testID="mobile-workspace-filter"
+              icon={workspace ? workspaceIcon(workspace, 24) : "Folder"}
+              onPress={() => {
+                setQuery("");
+                setChoosingWorkspace(!workspaceList);
+              }}
+            />
+          </View>
         </View>
       </View>
-      {error && <MobileMessage theme={theme} text={error} error />}
-      {directoryError && !directory && (
-        <MobileMessage theme={theme} text={directoryError} error />
-      )}
       <ScrollView
         keyboardShouldPersistTaps="handled"
         style={s.fill}
         contentContainerStyle={[s.pageInset, { paddingBottom: 16, gap: 12 }]}
       >
+        {kind === "agent" && !workspaceList && (
+          <ChoiceRow
+            testID="mobile-picker-new-agent"
+            label="新建 Agent"
+            theme={theme}
+            leading={<Icon name="Plus" size={20} color={colors.accent} />}
+            onPress={() => setCreating(true)}
+          />
+        )}
         {showProjectGroups && (
           <>
             {workspaceList && !needsWorkspace && (
@@ -438,16 +468,17 @@ export function MobilePicker({
                     >
                       {!workspaceList && (
                         <View style={[s.row, { marginVertical: 3 }]}>
-                          <Icon
-                            name="Folder"
-                            size={14}
-                            color={colors.foregroundMuted}
-                          />
+                          {workspaceIcon(owner, 26)}
                           <Text
                             accessibilityRole="header"
+                            numberOfLines={1}
                             style={[
                               s.caption,
-                              { color: colors.foreground, fontWeight: "600" },
+                              {
+                                flexShrink: 1,
+                                color: colors.foreground,
+                                fontWeight: "600",
+                              },
                             ]}
                           >
                             {owner.title || owner.name}
@@ -600,5 +631,36 @@ export function MobilePicker({
         </View>
       </View>
     </View>
+  );
+  return (
+    <MobileSheet
+      title={creating ? "新建 Agent" : "添加到 Deck"}
+      expanded={expanded}
+      icon={<Icon name="Plus" size={19} color={colors.accent} />}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+    >
+      {destination && (
+        <View pointerEvents={busy ? "none" : "auto"} style={s.pageInset}>
+          {destination}
+        </View>
+      )}
+      {error && <MobileMessage theme={theme} text={error} error />}
+      {directoryError && !directory && (
+        <MobileMessage theme={theme} text={directoryError} error />
+      )}
+      {creating ? (
+        <MobileAgentCreator
+          {...{ hostId, theme, directory, defaultAgentId, busy, onCreated }}
+          defaultWorkspaceId={workspace?.id ?? defaultWorkspaceId}
+          disabled={saving}
+          onBusy={setBusy}
+          onBack={() => setCreating(false)}
+        />
+      ) : (
+        list
+      )}
+    </MobileSheet>
   );
 }

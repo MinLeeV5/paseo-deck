@@ -181,11 +181,10 @@ export function ScriptMenu({
   );
 }
 
-export function ExternalOpenMenu({
-  bridge,
-  theme,
-  ...props
-}: EditorMenuProps & MenuProps) {
+export function useWorkspaceOpenTargets(
+  bridge: NativeBridge,
+  props: EditorMenuProps,
+) {
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
   const connected = bridge.useHostRuntimeIsConnected(props.serverId);
@@ -233,6 +232,18 @@ export function ExternalOpenMenu({
       setPending(null);
     }
   };
+  return { targets, preferredId, open, pending };
+}
+
+export function ExternalOpenMenu({
+  bridge,
+  theme,
+  ...props
+}: EditorMenuProps & MenuProps) {
+  const { targets, preferredId, open, pending } = useWorkspaceOpenTargets(
+    bridge,
+    props,
+  );
   return (
     <>
       {targets.map((target) => (

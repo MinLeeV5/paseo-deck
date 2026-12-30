@@ -3,7 +3,7 @@ import { previewRelativePath as mobileFilePath } from "../../shared/file-preview
 import type { Pane } from "../../shared/model";
 import { pickerAgentActivity } from "../agent-picker.ts";
 import type { Directory } from "../directory";
-import type { PaseoWorkspace } from "../paseo-types";
+import type { PaseoAgent, PaseoWorkspace } from "../paseo-types";
 
 export function workspaceIdentity(workspace: PaseoWorkspace) {
   return {
@@ -31,6 +31,51 @@ export function projectIdentity(
       project?.projectCustomIconRevision ??
       project?.projectIconRevision ??
       workspace?.projectCustomIconRevision,
+  };
+}
+
+// Keep the provider badge and its activity tied to one actual Agent.
+export function workspaceTabAgents(
+  agents: readonly PaseoAgent[],
+  activeAgentId?: string,
+) {
+  const byWorkspace = new Map<string, PaseoAgent>();
+  for (const agent of agents) {
+    if (
+      !agent.workspaceId ||
+      agent.archivedAt ||
+      agent.internal ||
+      agent.background
+    )
+      continue;
+    const current = byWorkspace.get(agent.workspaceId);
+    if (
+      !current ||
+      agent.id === activeAgentId ||
+      (current.id !== activeAgentId && agent.updatedAt > current.updatedAt)
+    ) {
+      byWorkspace.set(agent.workspaceId, agent);
+    }
+  }
+  return byWorkspace;
+}
+
+export function workspaceTabIdentity(
+  workspace: PaseoWorkspace,
+  directory: Directory | undefined,
+  agent?: PaseoAgent,
+) {
+  const base = workspaceIdentity(workspace);
+  return {
+    ...base,
+    ...projectIdentity(base, directory, workspace),
+    ...(agent && agent.workspaceId === workspace.id
+      ? {
+          target: { kind: "agent" as const, agentId: agent.id },
+          detail: agent.provider,
+          activity: pickerAgentActivity(agent),
+        }
+      : {}),
   };
 }
 

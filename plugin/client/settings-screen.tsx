@@ -111,12 +111,14 @@ function FallbackCard({
 }
 
 function FallbackRow({
+  stacked = false,
   label,
   hint,
   theme,
   testID,
   children,
 }: {
+  stacked?: boolean;
   label: string;
   hint?: string;
   theme: Theme;
@@ -129,15 +131,15 @@ function FallbackRow({
       style={{
         paddingHorizontal: 14,
         paddingVertical: 12,
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: stacked ? "column" : "row",
+        alignItems: stacked ? "stretch" : "center",
         justifyContent: "space-between",
-        gap: 16,
+        gap: stacked ? 10 : 16,
         borderBottomWidth: 1,
         borderColor: theme.colors.border,
       }}
     >
-      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+      <View style={{ flex: stacked ? undefined : 1, minWidth: 0, gap: 3 }}>
         <Text
           style={{
             fontSize: 13,
@@ -195,12 +197,13 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
   };
 
   const renderSelect = <Value extends string>(props: SelectProps<Value>) => {
-    if (hasNativeSettings) {
+    if (hasNativeSettings && !layout.compact) {
       const Select = nativeSettings.SettingsSelect!;
       return <Select {...props} />;
     }
     return (
       <FallbackRow
+        stacked={layout.compact}
         label={props.label}
         hint={props.hint}
         theme={theme}
@@ -218,6 +221,9 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
                 onPress={() => props.onValueChange(option.value)}
                 style={{
                   paddingHorizontal: 10,
+                  minHeight: layout.compact ? 44 : undefined,
+                  justifyContent: "center",
+                  maxWidth: "100%",
                   paddingVertical: 6,
                   borderRadius: 6,
                   borderWidth: 1,
@@ -364,7 +370,9 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
           {renderSelect({
             testID: "deck-setting-agent-close",
             label: "关闭 Agent Tab 时",
-            hint: "控制点击 × 或 ⌘W 关闭单个 Agent 标签的默认行为。批量关闭始终仅移除视图；右键菜单会同时保留互补操作。",
+            hint: layout.compact
+              ? "关闭单个 Agent 时按此设置执行。批量关闭只移除标签。"
+              : "控制点击 × 或 ⌘W 关闭单个 Agent 标签的默认行为。批量关闭始终仅移除视图；右键菜单会同时保留互补操作。",
             value: settings.agentTabCloseAction,
             options: [
               { label: "仅从 Deck 移除标签", value: "remove" },
@@ -376,7 +384,9 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
           {renderSelect({
             testID: "deck-setting-terminal-close",
             label: "关闭终端 Tab 时",
-            hint: "控制关闭单个终端标签的默认行为。右键终端标签或添加面板终端行也可随时直接关闭终端进程。",
+            hint: layout.compact
+              ? "仅移除标签会保留终端进程。批量关闭只移除标签。"
+              : "控制关闭单个终端标签的默认行为。右键终端标签或添加面板终端行也可随时直接关闭终端进程。",
             value: settings.terminalTabCloseAction,
             options: [
               { label: "仅从 Deck 移除标签", value: "remove" },

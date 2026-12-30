@@ -561,7 +561,7 @@ function ExtensionControl({
     </bridge.MenuRoot>
   );
 }
-function ExtensionBody({
+export function ExtensionBody({
   entry,
   behavior,
   path,

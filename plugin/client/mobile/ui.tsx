@@ -1,7 +1,7 @@
 import { useRpc, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import {
   ActivityIndicator,
   AppState,
@@ -96,7 +96,7 @@ export function MobileAction({
 }: {
   theme: MobileTheme;
   label: string;
-  icon?: string;
+  icon?: string | ReactElement;
   primary?: boolean;
   quiet?: boolean;
   disabled?: boolean;
@@ -135,10 +135,20 @@ export function MobileAction({
     >
       {busy ? (
         <ActivityIndicator color={foreground} />
-      ) : icon ? (
+      ) : typeof icon === "string" ? (
         <Icon name={icon} size={16} color={foreground} />
-      ) : null}
-      <Text style={{ color: foreground, fontSize: 14, fontWeight: "600" }}>
+      ) : (
+        icon
+      )}
+      <Text
+        numberOfLines={1}
+        style={{
+          flexShrink: 1,
+          color: foreground,
+          fontSize: 14,
+          fontWeight: "600",
+        }}
+      >
         {label}
       </Text>
     </Pressable>
