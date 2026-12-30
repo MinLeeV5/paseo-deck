@@ -3,6 +3,7 @@ import {
   createElement,
   memo,
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -55,6 +56,8 @@ const actionWorkspaceFields = (workspace: PaseoWorkspace) => ({
 export const WorkspaceActions = memo(function WorkspaceActions(props: {
   bridge: NativeBridge;
   pane?: Pane;
+  boundWorkspace?: string;
+  openBound(target: Target): void;
   directory?: Directory;
   theme: PluginScreenProps["theme"];
   host: PluginScreenProps["host"];
@@ -81,6 +84,8 @@ export const WorkspaceActions = memo(function WorkspaceActions(props: {
   );
 });
 function Actions({
+  boundWorkspace,
+  openBound,
   bridge,
   pane,
   directory,
@@ -122,24 +127,25 @@ function Actions({
   }, [entries, host.id]);
   // Official lifecycle mutations publish to Paseo's workspace store. Observe
   // these specific fields so stop/restart update without per-toolbar polling.
+  const workspaceId = pane?.workspaceId ?? boundWorkspace;
   const liveWorkspace = bridge.useWorkspaceFields(
     host.id,
-    pane?.workspaceId ?? "",
+    workspaceId ?? "",
     actionWorkspaceFields,
   );
   const workspace =
     liveWorkspace ??
-    directory?.workspaces.find((value) => value.id === pane?.workspaceId);
+    directory?.workspaces.find((value) => value.id === workspaceId);
   const buttons = useMemo(
     () =>
       entries.filter(
         (entry) =>
           entry.placement === "header" &&
           entry.installation.serverId === host.id &&
-          entry.context.workspaceId === pane?.workspaceId &&
+          entry.context.workspaceId === workspaceId &&
           entry.button.visible,
       ),
-    [entries, host.id, pane?.workspaceId],
+    [entries, host.id, workspaceId],
   );
   const pinnedIds =
     preferences.pinned ?? buttons.slice(0, 3).map(pluginButtonIdentity);
@@ -149,26 +155,30 @@ function Actions({
   const terminalIds = useMemo(
     () =>
       (directory?.terminals ?? [])
-        .filter((terminal) => terminal.workspaceId === pane?.workspaceId)
+        .filter((terminal) => terminal.workspaceId === workspaceId)
         .map((terminal) => terminal.id),
-    [directory?.terminals, pane?.workspaceId],
+    [directory?.terminals, workspaceId],
   );
   // Keep restarts and pending state alive while the More menu is closed.
   // Each operation belongs to the tab that started it, even after focus moves.
   const toast = useToast();
-  const callbacks = useRef({ onOpen, toast });
-  callbacks.current = { onOpen, toast };
+  const openHere = useCallback(
+    (target: Target) => (pane ? onOpen(pane.id, target) : openBound(target)),
+    [pane, onOpen, openBound],
+  );
+  const callbacks = useRef({ openHere, toast });
+  callbacks.current = { openHere, toast };
   const tabId = pane?.id;
-  const workspaceId = pane?.workspaceId;
+
   const operations = useMemo(
     () =>
-      tabId && workspaceId
+      workspaceId
         ? createDeckScriptOperations(
             bridge,
             host.id,
             workspaceId,
             (terminalId) =>
-              callbacks.current.onOpen(tabId, { kind: "terminal", terminalId }),
+              callbacks.current.openHere({ kind: "terminal", terminalId }),
             (message) => callbacks.current.toast.error(message),
           )
         : undefined,
@@ -192,32 +202,41 @@ function Actions({
   );
   const scriptProps = useMemo(
     () =>
-      workspace && pane
+      workspace && workspaceId
         ? {
-            serverId: pane.serverId,
-            workspaceId: pane.workspaceId,
+            serverId: host.id,
+            workspaceId,
             scripts: workspace.scripts,
             operations,
             operationsState,
             liveTerminalIds: terminalIds,
             hideLabels: true,
             onScriptTerminalStarted: (terminalId: string) =>
-              onOpen(pane.id, { kind: "terminal", terminalId }),
+              openHere({ kind: "terminal", terminalId }),
             onViewTerminal: (terminalId: string) =>
-              onOpen(pane.id, { kind: "terminal", terminalId }),
+              openHere({ kind: "terminal", terminalId }),
             ...(bridge.getIsElectron?.() && bridge.createWorkspaceBrowser
               ? {
                   onOpenUrlInBrowserTab: (url: string) => {
                     const { browserId } = bridge.createWorkspaceBrowser!({
                       initialUrl: url,
                     });
-                    onOpen(pane.id, { kind: "browser", browserId });
+                    openHere({ kind: "browser", browserId });
                   },
                 }
               : {}),
           }
         : null,
-    [workspace, pane, terminalIds, bridge, onOpen, operations, operationsState],
+    [
+      workspace,
+      workspaceId,
+      host.id,
+      terminalIds,
+      bridge,
+      openHere,
+      operations,
+      operationsState,
+    ],
   );
   const activeFile = useMemo(
     () =>
@@ -231,9 +250,9 @@ function Actions({
     [pane?.target],
   );
   const editorProps =
-    workspace && pane
+    workspace && workspaceId
       ? {
-          serverId: pane.serverId,
+          serverId: host.id,
           cwd: workspace.workspaceDirectory ?? workspace.projectRootPath,
           projectId: workspace.projectId,
           activeFile,
@@ -255,7 +274,7 @@ function Actions({
           <bridge.WorkspaceOpenInEditorButton {...editorProps} />
         </ActionBoundary>
       )}
-      {pane &&
+      {workspaceId &&
         pinned.map((entry) => (
           <ExtensionButton
             key={entry.key}
@@ -265,7 +284,7 @@ function Actions({
             host={host}
             compact={compact}
             groupId={groupId}
-            before={() => beforeAction(pane.id)}
+            before={() => (pane ? beforeAction(pane.id) : Promise.resolve())}
           />
         ))}
       <IconButton

@@ -23,3 +23,12 @@ export function workspaceStrip(board: Board, group: TabGroup): StripItem[] {
   }
   return items;
 }
+export function stripLabel(row: StripItem) {
+  return row.kind === "tab"
+    ? row.id
+    : row.kind === "locate"
+      ? "↗ Deck " + row.number
+      : row.entry.reason === "device"
+        ? "仅来源设备可用"
+        : "在原工作区打开";
+}

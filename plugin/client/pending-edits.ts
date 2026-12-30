@@ -22,7 +22,12 @@ export function pendingEdits() {
       const editable = p.target.kind === "file" || p.target.kind === "draft";
       if (!approved.has(identity(p))) {
         const dirty = modified(p, old);
-        if (dirty || (editable && dirty === undefined)) retained.set(old, p);
+        if (
+          dirty ||
+          p.target.kind === "draft" ||
+          (editable && dirty === undefined)
+        )
+          retained.set(old, p);
       }
       generations.set(p.id, p.id + "-mount-" + ++serial);
       visited.delete(p.id);

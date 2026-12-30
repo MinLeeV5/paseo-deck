@@ -151,6 +151,8 @@ export function TabContextMenu({
   });
   if (
     pane.target.kind === "browser" &&
+    !pane.followedBy &&
+    !pane.privateTarget &&
     !tabIsOnAnotherDevice(pane) &&
     sync.status === "ready"
   ) {
@@ -202,10 +204,19 @@ export function TabContextMenu({
       },
     });
   }
+  if (pane.followedBy)
+    entries.push({
+      kind: "item",
+      key: "hide-in-deck",
+      label: "在 Deck 隐藏",
+      icon: "x",
+      testID: testID + "-hide-in-deck",
+      onSelect: () => onRemoveOnly(pane.id),
+    });
   entries.push({ kind: "separator", key: "archive-separator" });
   if (pane.target.kind === "agent") {
     const agentId = pane.target.agentId;
-    if (deckSettings.agentTabCloseAction === "archive") {
+    if (!pane.followedBy && deckSettings.agentTabCloseAction === "archive") {
       entries.push({
         kind: "item",
         key: "remove-from-deck",
@@ -227,7 +238,7 @@ export function TabContextMenu({
     });
   } else if (pane.target.kind === "terminal") {
     const terminalId = pane.target.terminalId;
-    if (deckSettings.terminalTabCloseAction === "kill") {
+    if (!pane.followedBy && deckSettings.terminalTabCloseAction === "kill") {
       entries.push({
         kind: "item",
         key: "remove-from-deck",

@@ -24,3 +24,10 @@ test("unvisited tabs and clean views are released; unknown editors are retained"
   r.transition([file, other], [], () => undefined);
   assert.equal(r.pending().length, 1);
 });
+test("unsent drafts may not publish the native modified flag", () => {
+  const r = pendingEdits();
+  const d = { ...pane("draft"), target: { kind: "draft", draftId: "q" } };
+  r.visit(d);
+  r.transition([d], [], () => false);
+  assert.equal(r.pending().length, 1);
+});

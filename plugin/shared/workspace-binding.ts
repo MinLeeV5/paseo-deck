@@ -94,6 +94,11 @@ export function previewWorkspace(board: Board, input: WorkspaceJoin) {
     groupId,
     items,
     matches,
+    locations: matches.map((p) =>
+      p
+        ? board.groups.findIndex((g) => g.tabIds.includes(p.id)) + 1
+        : undefined,
+    ),
     movable,
     signature,
     added: items.filter((it, i) => it.pane && !matches[i]).length,

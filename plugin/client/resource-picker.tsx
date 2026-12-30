@@ -160,6 +160,9 @@ type ResourcePickerProps = {
   directory?: Directory;
   initialMode: PickerMode;
   defaultWorkspaceId?: string;
+  restricted?: boolean;
+  onJoinWorkspace(workspaceId: string): void;
+  boundDeck(workspaceId: string): number | undefined;
   openedAgentDecks: ReadonlyMap<string, number>;
   openedResources: ReadonlyMap<string, number>;
   browserTabs?: BrowserTabBridge;
@@ -241,6 +244,9 @@ function WorkspaceResourcePicker({
   directory,
   initialMode,
   defaultWorkspaceId,
+  restricted,
+  onJoinWorkspace,
+  boundDeck,
   openedAgentDecks,
   openedResources,
   browserTabs,
@@ -311,11 +317,12 @@ function WorkspaceResourcePicker({
     () =>
       (directory?.workspaces ?? []).filter(
         (workspace) =>
+          (!restricted || workspace.id === defaultWorkspaceId) &&
           !workspace.internal &&
           !workspace.background &&
           !workspace.archivingAt,
       ),
-    [directory?.workspaces],
+    [directory?.workspaces, restricted, defaultWorkspaceId],
   );
   const workspace =
     workspaces.find((entry) => entry.id === workspaceId) ??
@@ -501,7 +508,13 @@ function WorkspaceResourcePicker({
     }
   }
   function workspaceActions(id: string): PickerRowAction[] {
+    const bound = boundDeck(id);
     return [
+      {
+        label: bound ? "定位到 Deck " + bound : "将整个工作区加入 Deck",
+        icon: "Layers",
+        run: () => onJoinWorkspace(id),
+      },
       ...availableTabs.map((tab) => ({
         label: tab.create,
         icon: tab.mode === "agent" ? "SquarePen" : tab.icon,
@@ -976,25 +989,27 @@ function WorkspaceResourcePicker({
             flexDirection: compact ? "column" : "row",
           }}
         >
-          <ResourcePickerTree
-            bridge={bridge}
-            theme={theme}
-            projects={projects}
-            workspaces={workspaces}
-            selected={workspace}
-            creatingProjectId={project?.projectId}
-            expansion={expansion}
-            compact={compact}
-            disabled={pending}
-            searchRef={projectSearch}
-            onExpand={setExpanded}
-            onWorkspace={(id) => {
-              if (workspace?.id !== id || form) selectWorkspace(id);
-            }}
-            onCreateWorkspace={startWorkspace}
-            onArchiveWorkspace={(id) => void archiveWorkspace(id)}
-            workspaceActions={workspaceActions}
-          />
+          {!restricted && (
+            <ResourcePickerTree
+              bridge={bridge}
+              theme={theme}
+              projects={projects}
+              workspaces={workspaces}
+              selected={workspace}
+              creatingProjectId={project?.projectId}
+              expansion={expansion}
+              compact={compact}
+              disabled={pending}
+              searchRef={projectSearch}
+              onExpand={setExpanded}
+              onWorkspace={(id) => {
+                if (workspace?.id !== id || form) selectWorkspace(id);
+              }}
+              onCreateWorkspace={startWorkspace}
+              onArchiveWorkspace={(id) => void archiveWorkspace(id)}
+              workspaceActions={workspaceActions}
+            />
+          )}
           <View style={{ flex: 1, minHeight: 0, minWidth: 0 }}>
             {form ? (
               <ScrollView
@@ -1485,7 +1500,7 @@ function WorkspaceResourcePicker({
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
             >
-              {(workspace || form?.kind === "workspace") && (
+              {!restricted && (workspace || form?.kind === "workspace") && (
                 <>
                   <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>
                     打开到

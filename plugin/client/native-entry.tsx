@@ -1,3 +1,7 @@
+import { clearJoins, storeJoin, workspaceMembership } from "./workspace-join";
+import { workspaceFor } from "./board-state";
+import { workspaceLocks } from "./web";
+import { workspaceLabel } from "./directory";
 import {
   useNewWorkspace,
   type PluginButtonRegistration,
@@ -19,7 +23,7 @@ import {
   type DeckDestination,
 } from "../shared/model";
 import { DeckIcon } from "./deck-icon";
-import { isAgentInDeck, workspaceDeckGroups } from "./deck-entry";
+import { isAgentInDeck } from "./deck-entry";
 import { createWorkspaceAutoTitles } from "./workspace-auto-title";
 import type { PaseoAgent, PaseoWorkspace } from "./paseo-types";
 import {
@@ -44,12 +48,7 @@ export function installNativeDeckEntries(
   connectBoard: (hostId: string) => void,
   connectSettings?: (hostId: string) => void,
 ) {
-  if (
-    Platform.OS !== "web" ||
-    typeof client.addComposerItem !== "function" ||
-    typeof client.addNewWorkspaceItem !== "function"
-  )
-    return () => {};
+  if (Platform.OS !== "web") return () => {};
   const clientId = requestId();
   const cleanups: (() => void)[] = [];
   const releases: (() => Promise<void>)[] = [];
@@ -61,9 +60,11 @@ export function installNativeDeckEntries(
       workspaceId: string;
       visible: boolean;
       registration: PluginButtonRegistration;
+      workspaceButton: PluginButtonRegistration;
     }
   >();
   const removeAgentButton = (agentId: string) => {
+    agentButtons.get(agentId)?.workspaceButton.remove();
     agentButtons.get(agentId)?.registration.remove();
     agentButtons.delete(agentId);
   };
@@ -99,6 +100,17 @@ export function installNativeDeckEntries(
         params: { tabId: paneId, request: requestId() },
       });
   };
+  const requestWorkspace = (
+    host: string,
+    workspaceId: string,
+    name: string,
+  ) => {
+    connectBoard(host);
+    client.openScreen({
+      screenId: "main",
+      params: { workspaceJoin: storeJoin(host, workspaceId, name) },
+    });
+  };
   const syncAgentButton = (agent: PaseoAgent) => {
     if (!hostId || typeof client.addComposerPill !== "function") return;
     if (!agent.workspaceId || agent.archivedAt || agent.background) {
@@ -118,6 +130,29 @@ export function installNativeDeckEntries(
     agentButtons.set(agent.id, {
       workspaceId: agent.workspaceId,
       visible,
+      workspaceButton: client.addComposerPill({
+        id: "join-workspace-deck",
+        workspaceId: agent.workspaceId,
+        agentId: agent.id,
+        button: {
+          title: "工作区加入 Deck",
+          icon: DeckIcon,
+          visible: true,
+          behavior: {
+            kind: "action",
+            onPress() {
+              const current = agents.get(agent.id);
+              if (!hostId || !current?.workspaceId) return;
+              const w = workspaces.get(current.workspaceId);
+              requestWorkspace(
+                hostId,
+                current.workspaceId,
+                w ? workspaceLabel(w) : current.workspaceId,
+              );
+            },
+          },
+        },
+      }),
       registration: client.addComposerPill({
         id: "join-deck",
         workspaceId: agent.workspaceId,
@@ -154,6 +189,30 @@ export function installNativeDeckEntries(
           `加入 Deck 失败：${error instanceof Error ? error.message : String(error)}。可通过命令中心重试。`,
         ),
       ),
+    async (workspace) => {
+      if (!hostId || stopped) return;
+      const host = hostId;
+      for (let n = 0; n < 12; n++) {
+        if (stopped || hostId !== host || !workspaces.has(workspace.id)) return;
+        try {
+          const controller = workspaceFor(host);
+          const preview = await controller.prepare(
+            workspace.id,
+            workspaceLabel(workspace),
+          );
+          await controller.confirm(preview, false, true);
+          return;
+        } catch (error) {
+          if (
+            n === 11 ||
+            !(error instanceof Error) ||
+            !/尚未就绪|正在连接/.test(error.message)
+          )
+            throw error;
+          await new Promise((resolve) => setTimeout(resolve, 350));
+        }
+      }
+    },
   );
   const automaticTitles = createWorkspaceAutoTitles(
     (id) => client.paseo.workspaces.ref(id),
@@ -183,7 +242,27 @@ export function installNativeDeckEntries(
     };
     const applyWorkspace = (workspace: PaseoWorkspace) => {
       if (stopped) return;
+      const old = workspaces.get(workspace.id);
+      if (
+        old?.syncSeq !== undefined &&
+        workspace.syncSeq !== undefined &&
+        workspace.syncSeq < old.syncSeq
+      )
+        return;
       workspaces.set(workspace.id, workspace);
+      const b = readBoardSnapshot(id).groups.find(
+        (g) => g.binding?.workspaceId === workspace.id,
+      )?.binding;
+      const name = workspaceLabel(workspace);
+      if (b && b.name !== name)
+        editBoard(id, (current) => ({
+          ...current,
+          groups: current.groups.map((g) =>
+            g.binding?.id === b.id
+              ? { ...g, binding: { ...g.binding, name } }
+              : g,
+          ),
+        }));
       automatic.workspace(workspace);
       automaticTitles.workspace(workspace);
     };
@@ -262,13 +341,18 @@ export function installNativeDeckEntries(
               )
                 return;
               const workspaceId = message.payload.id;
-              try {
-                editBoard(id, (current) =>
-                  removeWorkspaceTabs(current, id, workspaceId),
-                );
-              } catch (error) {
-                notifyError(error);
-              }
+              void client.paseo.workspaces
+                .ref(workspaceId)
+                .refresh()
+                .then((latest) => {
+                  if (!stopped && hostId === id && latest === null)
+                    editBoard(id, (current) =>
+                      removeWorkspaceTabs(current, id, workspaceId),
+                    );
+                })
+                .catch(() => {
+                  /* A failed query is not a deletion. */
+                });
             },
           }),
         );
@@ -307,8 +391,19 @@ export function installNativeDeckEntries(
           { value: "auto", label: "自动分配分屏" },
           { value: "current", label: "添加到当前分屏" },
           { value: "new", label: "添加到新分屏" },
+          { value: "workspace", label: "整个工作区（独立分屏）" },
         ]}
         onValueChange={async ({ value }) => {
+          if (value === "workspace") {
+            const groups = readBoardSnapshot(host.id).groups;
+            if (!workspaceLocks())
+              throw new Error("此设备不支持实时绑定，可选择仅加入首个 Agent。");
+            if (
+              groups.length >= MAX_SPLITS &&
+              !groups.some((g) => !g.binding && !g.tabIds.length)
+            )
+              throw new Error("请先腾出一个自由分屏");
+          }
           if (
             value === "new" &&
             readBoardSnapshot(host.id).groups.length >= MAX_SPLITS
@@ -331,12 +426,18 @@ export function installNativeDeckEntries(
       () => readBoardSnapshot(host.id),
       () => readBoardSnapshot(host.id),
     );
-    const groups = workspaceDeckGroups(board, host.id, workspaceId);
-    return groups.length ? (
+    const { groups, bound } = workspaceMembership(board, host.id, workspaceId);
+    const label = [
+      groups.length ? "Deck " + groups.join(", ") : "",
+      bound ? "已绑定 Deck " + bound : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return label ? (
       <WorkspaceRowBadge
         icon={DeckIcon}
-        label={`Deck ${groups.join(", ")}`}
-        accessibilityLabel={`已加入 Deck，位于分屏 ${groups.join("、")}`}
+        label={label}
+        accessibilityLabel={label}
       />
     ) : null;
   }
@@ -401,7 +502,24 @@ export function installNativeDeckEntries(
       },
     }),
   );
+  cleanups.push(
+    client.addCommandCenterItem({
+      id: "add-workspace-to-deck",
+      title: "将当前工作区加入 Deck",
+      icon: DeckIcon,
+      context: "workspace",
+      onSelect({ workspace }) {
+        ensureHost(workspace.hostId);
+        requestWorkspace(
+          workspace.hostId,
+          workspace.id,
+          workspace.title ?? workspace.name,
+        );
+      },
+    }),
+  );
   return () => {
+    clearJoins();
     stopped = true;
     for (const cleanup of cleanups.reverse()) cleanup();
     for (const release of releases) void release().catch(console.error);
