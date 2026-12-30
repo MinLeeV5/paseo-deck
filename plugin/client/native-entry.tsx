@@ -1,6 +1,7 @@
-import { clearJoins, storeJoin, workspaceMembership } from "./workspace-join";
+import { workspaceBadgeLabel } from "./workspace-join";
+import { bridgeInfoRpc } from "../shared/bridge";
 import { workspaceFor } from "./board-state";
-import { workspaceLocks } from "./web";
+import { installWorkspaceRowButton, workspaceLocks } from "./web";
 import { workspaceLabel } from "./directory";
 import {
   useNewWorkspace,
@@ -15,7 +16,7 @@ import {
   WorkspaceRowBadge,
   useToast,
 } from "@getpaseo/plugin/client/ui";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore, useState } from "react";
 import { Platform } from "react-native";
 import {
   MAX_SPLITS,
@@ -48,7 +49,7 @@ export function installNativeDeckEntries(
   connectBoard: (hostId: string) => void,
   connectSettings?: (hostId: string) => void,
 ) {
-  if (Platform.OS !== "web") return () => {};
+  if (Platform.OS !== "web") return { connect: () => {}, dispose: () => {} };
   const clientId = requestId();
   const cleanups: (() => void)[] = [];
   const releases: (() => Promise<void>)[] = [];
@@ -60,11 +61,9 @@ export function installNativeDeckEntries(
       workspaceId: string;
       visible: boolean;
       registration: PluginButtonRegistration;
-      workspaceButton: PluginButtonRegistration;
     }
   >();
   const removeAgentButton = (agentId: string) => {
-    agentButtons.get(agentId)?.workspaceButton.remove();
     agentButtons.get(agentId)?.registration.remove();
     agentButtons.delete(agentId);
   };
@@ -100,16 +99,21 @@ export function installNativeDeckEntries(
         params: { tabId: paneId, request: requestId() },
       });
   };
-  const requestWorkspace = (
+  const requestWorkspace = async (
     host: string,
     workspaceId: string,
-    name: string,
+    fallbackName?: string,
   ) => {
-    connectBoard(host);
-    client.openScreen({
-      screenId: "main",
-      params: { workspaceJoin: storeJoin(host, workspaceId, name) },
-    });
+    if (stopped || host !== hostId) return;
+    const workspace = workspaces.get(workspaceId);
+    try {
+      await workspaceFor(host).join(
+        workspaceId,
+        workspace ? workspaceLabel(workspace) : (fallbackName ?? workspaceId),
+      );
+    } catch (error) {
+      if (!stopped) notifyError(error);
+    }
   };
   const syncAgentButton = (agent: PaseoAgent) => {
     if (!hostId || typeof client.addComposerPill !== "function") return;
@@ -130,29 +134,6 @@ export function installNativeDeckEntries(
     agentButtons.set(agent.id, {
       workspaceId: agent.workspaceId,
       visible,
-      workspaceButton: client.addComposerPill({
-        id: "join-workspace-deck",
-        workspaceId: agent.workspaceId,
-        agentId: agent.id,
-        button: {
-          title: "工作区加入 Deck",
-          icon: DeckIcon,
-          visible: true,
-          behavior: {
-            kind: "action",
-            onPress() {
-              const current = agents.get(agent.id);
-              if (!hostId || !current?.workspaceId) return;
-              const w = workspaces.get(current.workspaceId);
-              requestWorkspace(
-                hostId,
-                current.workspaceId,
-                w ? workspaceLabel(w) : current.workspaceId,
-              );
-            },
-          },
-        },
-      }),
       registration: client.addComposerPill({
         id: "join-deck",
         workspaceId: agent.workspaceId,
@@ -195,12 +176,10 @@ export function installNativeDeckEntries(
       for (let n = 0; n < 12; n++) {
         if (stopped || hostId !== host || !workspaces.has(workspace.id)) return;
         try {
-          const controller = workspaceFor(host);
-          const preview = await controller.prepare(
+          await workspaceFor(host).join(
             workspace.id,
             workspaceLabel(workspace),
           );
-          await controller.confirm(preview, false, true);
           return;
         } catch (error) {
           if (
@@ -231,6 +210,45 @@ export function installNativeDeckEntries(
     hostId = id;
     connectSettings?.(id);
     connectBoard(id);
+    function AddWorkspace({ workspaceId }: { workspaceId: string }) {
+      const bound = useSyncExternalStore(subscribeBoardSnapshot, () =>
+        readBoardSnapshot(id).groups.some(
+          (g) => g.binding?.workspaceId === workspaceId,
+        ),
+      );
+      const [busy, setBusy] = useState(false);
+      if (bound || stopped) return null;
+      const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+      const label = "将工作区加入 Deck";
+      return (
+        <button
+          type="button"
+          data-paseo-deck-join={workspaceId}
+          aria-label={label}
+          title={label}
+          disabled={busy}
+          onPointerDown={stop}
+          onMouseDown={stop}
+          onPointerUp={stop}
+          onKeyDown={stop}
+          onKeyUp={stop}
+          onClick={(event) => {
+            stop(event);
+            setBusy(true);
+            void requestWorkspace(id, workspaceId).finally(() =>
+              setBusy(false),
+            );
+          }}
+        >
+          <DeckIcon size={18} color="currentColor" />
+        </button>
+      );
+    }
+    cleanups.push(
+      installWorkspaceRowButton(id, AddWorkspace, () =>
+        client.rpc(bridgeInfoRpc, {}),
+      ),
+    );
     const applyAgent = (agent: PaseoAgent) => {
       if (stopped) return;
       const previous = agents.get(agent.id);
@@ -420,19 +438,18 @@ export function installNativeDeckEntries(
     );
   }
   function DeckBadge({ host, workspaceId }: PluginWorkspaceRowBadgeItemProps) {
-    useEffect(() => ensureHost(host.id), [host.id]);
+    const toast = useToast();
+    useEffect(() => {
+      notifyError = (error) =>
+        toast.error(error instanceof Error ? error.message : String(error));
+      ensureHost(host.id);
+    }, [host.id, toast]);
     const board = useSyncExternalStore(
       subscribeBoardSnapshot,
       () => readBoardSnapshot(host.id),
       () => readBoardSnapshot(host.id),
     );
-    const { groups, bound } = workspaceMembership(board, host.id, workspaceId);
-    const label = [
-      groups.length ? "Deck " + groups.join(", ") : "",
-      bound ? "已绑定 Deck " + bound : "",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const label = workspaceBadgeLabel(board, host.id, workspaceId);
     return label ? (
       <WorkspaceRowBadge
         icon={DeckIcon}
@@ -510,7 +527,7 @@ export function installNativeDeckEntries(
       context: "workspace",
       onSelect({ workspace }) {
         ensureHost(workspace.hostId);
-        requestWorkspace(
+        void requestWorkspace(
           workspace.hostId,
           workspace.id,
           workspace.title ?? workspace.name,
@@ -518,10 +535,12 @@ export function installNativeDeckEntries(
       },
     }),
   );
-  return () => {
-    clearJoins();
-    stopped = true;
-    for (const cleanup of cleanups.reverse()) cleanup();
-    for (const release of releases) void release().catch(console.error);
+  return {
+    connect: ensureHost,
+    dispose() {
+      stopped = true;
+      for (const cleanup of cleanups.reverse()) cleanup();
+      for (const release of releases) void release().catch(console.error);
+    },
   };
 }

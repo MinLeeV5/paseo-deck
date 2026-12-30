@@ -93,12 +93,10 @@ function context() {
     },
   };
 }
-test("preview does not write, live following ignores offline empties and late notifications", async (t) => {
+test("sidebar following ignores offline empties and late notifications", async (t) => {
   const c = context();
   t.after(() => c.controller.dispose());
-  const preview = await c.controller.prepare("w", "work");
-  assert.equal(c.count(), 0);
-  assert.equal(await c.controller.confirm(preview, false), "group-main");
+  assert.equal(await c.controller.join("w", "work"), "group-main");
   await c.change(["a", "b"]);
   assert.equal(c.count(), 1);
   assert.ok(!JSON.stringify(c.read()).includes("secret-"));
@@ -111,33 +109,35 @@ test("preview does not write, live following ignores offline empties and late no
   assert.equal(c.read().panes.length, 0);
   assert.equal(c.stops(), 1);
 });
-test("a changed preview never silently binds", async (t) => {
+test("an unavailable source never creates a split, a retry reads the latest tabs", async (t) => {
   const c = context();
   t.after(() => c.controller.dispose());
-  const preview = await c.controller.prepare("w", "work");
+  await c.change([], false);
+  await assert.rejects(c.controller.join("w", "work"), /离线/);
+  assert.equal(c.count(), 0);
   await c.change(["z"]);
-  await assert.rejects(c.controller.confirm(preview, false), /重新确认/);
+  await c.controller.join("w", "work");
+  assert.deepEqual(
+    c.read().panes.map((p) => p.target.agentId),
+    ["z"],
+  );
+});
+test("a workspace join waiting for a writer is canceled when switching layouts", async () => {
+  const c = context();
+  const job = c.controller.join("w", "work");
+  c.controller.dispose();
+  await assert.rejects(job, /布局/);
   assert.equal(c.count(), 0);
 });
-test("preview is scoped to its original controller", async (t) => {
-  const a = context(),
-    b = context();
-  t.after(() => {
-    a.controller.dispose();
-    b.controller.dispose();
-  });
-  const preview = await a.controller.prepare("w", "work");
-  a.controller.dispose();
-  await assert.rejects(b.controller.confirm(preview), /布局/);
-  assert.equal(b.count(), 0);
-});
-test("automatic workspace joins accept the first agent appearing after preparation", async (t) => {
+test("an empty workspace picks up its first agent exactly once", async (t) => {
   const c = context();
   t.after(() => c.controller.dispose());
   await c.change([]);
-  const preview = await c.controller.prepare("w", "work");
+  await c.controller.join("w", "work");
+  assert.equal(c.read().panes.length, 0);
+  assert.ok(c.read().groups[0].binding);
   await c.change(["first"]);
-  await c.controller.confirm(preview, false, true);
+  await c.change(["first"]);
   assert.deepEqual(
     c.read().panes.map((p) => p.target.agentId),
     ["first"],
@@ -209,18 +209,19 @@ test("after window handoff a retry reacquires an unsupported source and rejects 
   assert.ok(!controller.failed(join.bindingId));
 });
 
-test("a repeated confirmation joins once and subsequent requests locate the binding", async (t) => {
+test("one click binds a workspace without navigating or asking for a second confirmation", async (t) => {
   const c = context();
   t.after(() => c.controller.dispose());
-  const p = await c.controller.prepare("w", "name");
-  const [a, b] = await Promise.all([
-    c.controller.confirm(p),
-    c.controller.confirm(p),
+  const [left, right] = await Promise.all([
+    c.controller.join("w", "work"),
+    c.controller.join("w", "work"),
   ]);
-  assert.equal(a, b);
+  assert.equal(left, right);
   assert.equal(c.count(), 1);
-  assert.equal(
-    (await c.controller.prepare("w", "renamed")).preview.kind,
-    "locate",
+  assert.deepEqual(
+    c.read().groups[0].binding.entries.map((e) => e.target.agentId),
+    ["a", "b"],
   );
+  assert.equal(await c.controller.join("w", "work"), left);
+  assert.equal(c.count(), 1);
 });

@@ -100,9 +100,11 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ## Follow an entire workspace in one split
 
-For a single conversation, keep using **加入 Deck** (Add to Deck) on the Agent page. To follow the whole workspace, click **＋** in a free split, open the workspace row’s **···** menu, right-click it, or press **Shift+F10**. Choose **将整个工作区加入 Deck**. Supported hosts also offer **将当前工作区加入 Deck** in Command Center.
+Hover over a workspace in Paseo’s left sidebar and click the small **Deck icon** to the left of Archive. This adds the workspace in one click and leaves the current page open. The action disappears once the workspace is bound. Its split number, such as `Deck 1`, stays below the workspace name. To add just one conversation, use **加入 Deck** on the Agent page.
 
-Check the destination and the counts of new Tabs, links and placeholders before confirming. The split combines open main-area Tabs from all workspace panes in order. Older sessions stay closed. An existing Tab stays in its original split with a link such as **↗ Deck 1**. Check **将这个工作区已打开的独立标签一起移入** to move matching Tabs with their state intact. Adding the same workspace again takes you to its split.
+Deck combines the open main-area Tabs from all panes of that workspace. When an existing split contains only its Tabs, Deck reuses the split and preserves the selection. When the split also contains Tabs from other workspaces, only the selected workspace’s Tabs move into an empty or new split. If all eight slots are occupied and there is no suitable split, the layout stays unchanged.
+
+The sidebar action uses the host’s row menu integration, verified on Paseo 0.23.0 Web. If the icon is unavailable, open Command Center in that workspace and choose **将当前工作区加入 Deck**.
 
 - New Tabs appear at the end and preserve your selection and ordering. The bound split’s **＋** is scoped to that workspace. Use **··· → 添加到自由分屏** to add resources from another workspace.
 - Closing a followed Tab hides it in Deck. Restore it from **分屏操作 → 显示隐藏标签**. Closing and reopening it in the source workspace also brings it back. Drag a Tab into a free split to keep it as a manual Tab.

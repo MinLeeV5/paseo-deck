@@ -1,5 +1,3 @@
-import { WorkspaceJoinDialog } from "./workspace-join-ui";
-import { takeJoin, type JoinRequest } from "./workspace-join";
 import {
   hideEntry,
   restoreEntry,
@@ -570,32 +568,6 @@ function HostBoard({
     () => showPicker(visibleGroup ?? groupFocus),
     [showPicker, visibleGroup, groupFocus],
   );
-  const [workspaceJoin, setWorkspaceJoin] = useState<JoinRequest | null>(null);
-  const completeJoin = useCallback(
-    (groupId?: string) => {
-      setWorkspaceJoin(null);
-      if (!groupId) return;
-      setPicker(null);
-      setFocusedGroup(groupId);
-      setMaximized((value) => (value ? groupId : null));
-      const group = readBoardSnapshot(host.id).groups.find(
-        (g) => g.id === groupId,
-      );
-      scheduleFrame(() =>
-        focusControl(
-          group?.activeTabId
-            ? "split-tab-" + group.activeTabId
-            : "split-add-" + groupId,
-        ),
-      );
-    },
-    [host.id],
-  );
-  useEffect(() => {
-    if (!params.workspaceJoin || sync.status === "loading") return;
-    const request = takeJoin(host.id, params.workspaceJoin);
-    if (request) setWorkspaceJoin(request);
-  }, [params.workspaceJoin, host.id, sync.status]);
   const handledEntry = useRef("");
   useEffect(() => {
     const entry = params.tabId
@@ -2525,7 +2497,7 @@ function HostBoard({
       <RouteActivity bridge={bridge.data} onChange={setRouteActive} />
       <NativeKeyboard
         bridge={bridge.data}
-        enabled={routeActive && picker === null && !editing && !workspaceJoin}
+        enabled={routeActive && picker === null && !editing}
         onNewTab={openNewTab}
         onCloseTab={closeCurrentTab}
         onCycleTab={cycleCurrentTab}
@@ -2536,7 +2508,7 @@ function HostBoard({
       />
       <DeckTabShortcuts
         active={routeActive}
-        pickerOpen={picker !== null || !!editing || !!workspaceJoin}
+        pickerOpen={picker !== null || !!editing}
         onCycleTab={cycleCurrentTab}
       />
       {layout.compact && board.groups.length > 1 && (
@@ -2923,23 +2895,6 @@ function HostBoard({
             ? undefined
             : (selected?.binding?.workspaceId ?? active?.workspaceId)
         }
-        boundDeck={(workspaceId) => {
-          const n = board.groups.findIndex(
-            (g) => g.binding?.workspaceId === workspaceId,
-          );
-          return n < 0 ? undefined : n + 1;
-        }}
-        onJoinWorkspace={(workspaceId) => {
-          const w = directory.data?.workspaces.find(
-            (w) => w.id === workspaceId,
-          );
-          setPicker(null);
-          setWorkspaceJoin({
-            workspaceId,
-            name: w ? workspaceLabel(w) : workspaceId,
-            focus: selected?.id,
-          });
-        }}
         openedAgentDecks={openedAgentDecks}
         openedResources={openedResources}
         browserTabs={browserTabs}
@@ -3012,14 +2967,6 @@ function HostBoard({
         </WorkspaceIcons>
       ) : (
         content
-      )}
-      {workspaceJoin && (
-        <WorkspaceJoinDialog
-          hostId={host.id}
-          theme={theme}
-          request={workspaceJoin}
-          onDone={completeJoin}
-        />
       )}
       {!onOpenSettings && (
         <DeckSettingsModal

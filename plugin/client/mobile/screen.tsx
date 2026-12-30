@@ -1,5 +1,3 @@
-import { WorkspaceJoinDialog } from "../workspace-join-ui";
-import { takeJoin, type JoinRequest } from "../workspace-join";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import {
@@ -126,7 +124,6 @@ export function MobileDeck(props: PluginScreenProps) {
 }
 
 function MobileHostDeck({
-  params,
   host,
   theme,
   navigation,
@@ -169,25 +166,6 @@ function MobileHostDeck({
     if (removed && !undoAvailable) setRemoved(null);
   }, [removed, undoAvailable]);
   const sync = useBoardSyncStatus(host.id);
-  const [join, setJoin] = useState<JoinRequest | null>(null);
-  const completeJoin = useCallback((groupId?: string) => {
-    setJoin(null);
-    if (groupId) {
-      setDrawer(null);
-      setSheet(null);
-      setView({ ...defaultHome, groupId });
-      setLastGroup(groupId);
-    }
-  }, []);
-  useEffect(() => {
-    if (!params?.workspaceJoin || sync.status === "loading") return;
-    const request = takeJoin(host.id, params.workspaceJoin);
-    if (request) {
-      setSheet(null);
-      setDrawer(null);
-      setJoin(request);
-    }
-  }, [params?.workspaceJoin, host.id, sync.status]);
   const canEdit = sync.status === "ready";
   const items = useMemo(
     () =>
@@ -1210,14 +1188,6 @@ function MobileHostDeck({
             )}
           </View>
         </View>
-      )}
-      {join && (
-        <WorkspaceJoinDialog
-          hostId={host.id}
-          theme={theme}
-          request={join}
-          onDone={completeJoin}
-        />
       )}
     </View>
   );

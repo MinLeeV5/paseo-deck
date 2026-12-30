@@ -161,8 +161,6 @@ type ResourcePickerProps = {
   initialMode: PickerMode;
   defaultWorkspaceId?: string;
   restricted?: boolean;
-  onJoinWorkspace(workspaceId: string): void;
-  boundDeck(workspaceId: string): number | undefined;
   openedAgentDecks: ReadonlyMap<string, number>;
   openedResources: ReadonlyMap<string, number>;
   browserTabs?: BrowserTabBridge;
@@ -245,8 +243,6 @@ function WorkspaceResourcePicker({
   initialMode,
   defaultWorkspaceId,
   restricted,
-  onJoinWorkspace,
-  boundDeck,
   openedAgentDecks,
   openedResources,
   browserTabs,
@@ -508,13 +504,7 @@ function WorkspaceResourcePicker({
     }
   }
   function workspaceActions(id: string): PickerRowAction[] {
-    const bound = boundDeck(id);
     return [
-      {
-        label: bound ? "定位到 Deck " + bound : "将整个工作区加入 Deck",
-        icon: "Layers",
-        run: () => onJoinWorkspace(id),
-      },
       ...availableTabs.map((tab) => ({
         label: tab.create,
         icon: tab.mode === "agent" ? "SquarePen" : tab.icon,

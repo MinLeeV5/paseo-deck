@@ -63,3 +63,65 @@ test("a delayed locator hide cannot close a manual tab that moved into the bound
   const moved = moveTab(original, "a", "right");
   assert.equal(hideEntry(moved, join.bindingId, "entry-a"), moved);
 });
+
+test("sidebar upgrades the original split in place even at the split cap and preserves the selected tab", () => {
+  const saved = { ...pane("b"), state: { scroll: 99 } };
+  let start = addPane(emptyBoard, saved);
+  for (let i = 1; i < 8; i++)
+    start = bindWorkspace(start, {
+      ...join,
+      entries: [],
+      workspaceId: "other" + i,
+      bindingId: "other" + i,
+      groupId: "slot" + i,
+    });
+  const fromSidebar = { ...join, upgrade: true, focusedEntry: "entry-d" };
+  const result = bindWorkspace(start, fromSidebar);
+  assert.equal(result.groups.length, 8);
+  assert.equal(result.groups[0].id, start.groups[0].id);
+  assert.equal(result.groups[0].binding.workspaceId, "w");
+  assert.equal(result.groups[0].activeTabId, "b");
+  assert.equal(
+    result.panes.find((p) => p.id === "b"),
+    start.panes[0],
+  );
+  assert.equal(result.panes.length, 4);
+  assert.deepEqual(result.groups.slice(1), start.groups.slice(1));
+  assert.equal(bindWorkspace(result, fromSidebar), result);
+  boardSchema.parse(result);
+});
+test("mixed splits keep other workspaces while moving this workspace's manual tabs, including tabs absent in the native snapshot", () => {
+  const first = addPane(
+    addPane(addPane(emptyBoard, pane("a")), pane("history")),
+    pane("other", "other-workspace"),
+  );
+  const next = bindWorkspace(first, { ...join, upgrade: true });
+  assert.deepEqual(next.groups[0].tabIds, ["other"]);
+  assert.equal(next.groups[0].activeTabId, "other");
+  assert.equal(next.groups[0].binding, undefined);
+  assert.deepEqual(
+    new Set(next.groups[1].tabIds),
+    new Set(["a", "b", "c", "d", "history"]),
+  );
+  assert.equal(next.panes.length, 6);
+  assert.equal(next.groups[1].binding.entries[0].paneId, "a");
+  assert.equal(next.panes.find((p) => p.id === "a").followedBy, undefined);
+  boardSchema.parse(next);
+});
+test("a mixed workspace cannot displace any tab when no free split is available", () => {
+  let start = addPane(addPane(emptyBoard, pane("a")), pane("other", "other"));
+  for (let i = 1; i < 8; i++)
+    start = bindWorkspace(start, {
+      ...join,
+      entries: [],
+      workspaceId: "w" + i,
+      bindingId: "b" + i,
+      groupId: "g" + i,
+    });
+  const before = structuredClone(start);
+  assert.throws(
+    () => bindWorkspace(start, { ...join, upgrade: true }),
+    /自由分屏/,
+  );
+  assert.deepEqual(start, before);
+});

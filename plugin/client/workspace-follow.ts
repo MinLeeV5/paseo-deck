@@ -22,11 +22,6 @@ import {
 } from "./workspace-writer.ts";
 import type { BoardEdit, WriteResult } from "./board-sync.ts";
 
-export type WorkspacePreview = {
-  owner: symbol;
-  input: WorkspaceJoin;
-  preview: ReturnType<typeof previewWorkspace>;
-};
 type Port = {
   hostId: string;
   deviceId: string;
@@ -54,7 +49,6 @@ class UnsupportedSource extends Error {}
 export const unsupportedMessage =
   "当前设备无法实时读取工作区，可继续单独加入资源。";
 export function workspaceController(port: Port) {
-  const owner = Symbol();
   const { hostId, deviceId, scope, locks } = port;
   let closed = false;
   const errors = new Set<string>();
@@ -118,46 +112,26 @@ export function workspaceController(port: Port) {
     }
     return { entries, name, focusedEntry };
   }
-  async function prepare(
-    workspaceId: string,
-    name: string,
-    focus?: string,
-  ): Promise<WorkspacePreview> {
+  async function submit(workspaceId: string, name: string) {
     if (closed) throw new Error("已切换主机或布局。");
+    const bindingId = makeId();
     const input: WorkspaceJoin = {
       workspaceId,
       name,
-      focus,
+      upgrade: true,
       entries: [],
       deviceId,
       groupId: makeId(),
-      bindingId: makeId(),
+      bindingId,
     };
     const preview = previewWorkspace(port.read(), input);
-    if (preview.kind === "locate") return { input, preview, owner };
+    if (preview.kind === "locate") return preview.groupId;
     if (preview.kind === "blocked") throw new Error(noSpace);
     if (!locks || !globalThis.crypto?.subtle)
       throw new Error(unsupportedMessage);
-    Object.assign(
-      input,
-      await snapshot(await port.source(workspaceId), workspaceId, name),
-    );
-    if (closed) throw new Error("已切换主机或布局。");
-    return { input, preview: previewWorkspace(port.read(), input), owner };
-  }
-  async function submit(
-    { input, preview }: WorkspacePreview,
-    moveExisting: boolean,
-    automatic: boolean,
-  ) {
-    const { workspaceId, name, bindingId } = input;
     const existing = () => boundGroup(port.read(), workspaceId);
-    const known = existing();
-    if (known) return known.id;
-    if (closed || preview.kind !== "preview")
-      throw new Error("工作区已变化，请重新确认。");
     // Do not queue a join behind a long-lived follower. Observe its commit instead.
-    let writer = await takeWriter(locks, key(workspaceId));
+    const writer = await takeWriter(locks, key(workspaceId));
     if (!writer) {
       for (let i = 0; i < 80 && !closed; i++) {
         const group = existing();
@@ -167,6 +141,7 @@ export function workspaceController(port: Port) {
       throw new Error("另一个窗口正在加入该工作区，请重试。");
     }
     try {
+      if (closed) throw new Error("已切换主机或布局。");
       const group = existing();
       if (group) return group.id;
       const fresh = await snapshot(
@@ -175,12 +150,7 @@ export function workspaceController(port: Port) {
         name,
       );
       if (closed) throw new Error("已切换主机或布局。");
-      const intent = {
-        ...input,
-        ...fresh,
-        moveExisting,
-        signature: automatic ? undefined : preview.signature,
-      };
+      const intent = { ...input, ...fresh };
       const edit = (board: Board) =>
         !closed && writer.held() ? bindWorkspace(board, intent) : board;
       edit(port.read());
@@ -189,7 +159,7 @@ export function workspaceController(port: Port) {
       const committed = existing();
       if (!closed && committed && (result === "saved" || result === "stale"))
         return committed.id;
-      throw new Error("布局写入失败或已变化，请重新确认。");
+      throw new Error("布局写入失败或已变化，请重试。");
     } finally {
       if (closed || existing()?.binding?.id !== bindingId) {
         writers.delete(bindingId);
@@ -197,16 +167,13 @@ export function workspaceController(port: Port) {
       }
     }
   }
-  function confirm(request: WorkspacePreview, move = false, automatic = false) {
-    if (closed || request.owner !== owner)
-      return Promise.reject(new Error("已切换主机或布局，请重新确认。"));
-    const id = request.input.workspaceId;
-    const job = pending.get(id);
+  function join(workspaceId: string, name: string) {
+    const job = pending.get(workspaceId);
     if (job) return job;
-    const started = submit(request, move, automatic && !move).finally(() =>
-      pending.delete(id),
+    const started = submit(workspaceId, name).finally(() =>
+      pending.delete(workspaceId),
     );
-    pending.set(id, started);
+    pending.set(workspaceId, started);
     return started;
   }
   function follow(binding: WorkspaceBinding) {
@@ -333,8 +300,7 @@ export function workspaceController(port: Port) {
   const unwatch = port.watch(update);
   update();
   return {
-    prepare,
-    confirm,
+    join,
     failed: (id: string) => errors.has(id),
     retry: (id: string) => active.get(id)?.retry(),
     dispose() {

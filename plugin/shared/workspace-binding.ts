@@ -23,6 +23,7 @@ export type WorkspaceJoin = SourceSnapshot & {
   groupId: string;
   focus?: string;
   moveExisting?: boolean;
+  upgrade?: boolean;
   signature?: string;
 };
 export const noSpace = "请先腾出一个自由分屏";
@@ -51,7 +52,28 @@ export function uniqueItems(items: SourceItem[], device: string) {
 export function previewWorkspace(board: Board, input: WorkspaceJoin) {
   const existing = boundGroup(board, input.workspaceId);
   const idle = board.groups.filter((g) => !g.binding && !g.tabIds.length);
-  const group = existing ?? idle.find((g) => g.id === input.focus) ?? idle[0];
+  // Use the current board on every replay. A free split can become mixed
+  // while the source is being read or a write is in flight.
+  const owned = new Set(
+    input.upgrade
+      ? board.panes
+          .filter((p) => p.workspaceId === input.workspaceId && !p.followedBy)
+          .map((p) => p.id)
+      : [],
+  );
+  const dedicated = board.groups.find(
+    (g) =>
+      !g.binding && g.tabIds.length && g.tabIds.every((id) => owned.has(id)),
+  );
+  const group =
+    existing ?? dedicated ?? idle.find((g) => g.id === input.focus) ?? idle[0];
+  const promoted = board.groups.flatMap((g) =>
+    g.tabIds.filter((id) => owned.has(id)),
+  );
+  const selected =
+    dedicated?.activeTabId ??
+    board.groups.find((g) => g.activeTabId && owned.has(g.activeTabId))
+      ?.activeTabId;
   const index = group ? board.groups.indexOf(group) : board.groups.length;
   const kind = existing
     ? "locate"
@@ -87,12 +109,15 @@ export function previewWorkspace(board: Board, input: WorkspaceJoin) {
       matches[i]?.id,
     ]),
     movable,
+    promoted,
   ]);
   return {
     kind,
     index,
     groupId,
     items,
+    promoted,
+    selected,
     matches,
     locations: matches.map((p) =>
       p
@@ -122,16 +147,19 @@ export function bindWorkspace(board: Board, input: WorkspaceJoin): Board {
   if (p.kind === "blocked") throw new Error(noSpace);
   if (input.signature && input.signature !== p.signature)
     throw new Error("分屏或来源已变化，请重新确认。");
-  const move = new Set(input.moveExisting ? p.movable : []);
+  const move = new Set(
+    input.upgrade ? p.promoted : input.moveExisting ? p.movable : [],
+  );
   const panes = board.panes.slice();
-  const tabIds: string[] = [];
+  const tabIds: string[] = [...p.promoted];
   const entries = p.items.map((it, i): SourceEntry => {
     const match = p.matches[i];
     const pane = match ?? it.pane;
     if (pane && pane.workspaceId !== input.workspaceId)
       throw new Error("工作区不匹配");
     if (!match && pane) panes.push({ ...pane, followedBy: input.bindingId });
-    if (pane && (!match || move.has(pane.id))) tabIds.push(pane.id);
+    if (pane && (!match || (!input.upgrade && move.has(pane.id))))
+      tabIds.push(pane.id);
     return {
       id: it.id,
       sourceIds: it.sourceIds,
@@ -151,7 +179,8 @@ export function bindWorkspace(board: Board, input: WorkspaceJoin): Board {
     id: p.groupId,
     tabIds,
     activeTabId:
-      active && tabIds.includes(active) ? active : (tabIds[0] ?? null),
+      p.selected ??
+      (active && tabIds.includes(active) ? active : (tabIds[0] ?? null)),
     binding: {
       id: input.bindingId,
       workspaceId: input.workspaceId,
