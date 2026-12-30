@@ -40,6 +40,7 @@ import {
 
 export type Rect = { left: number; top: number; width: number; height: number };
 export const TabStrip = memo(function TabStrip({
+  mountKey,
   group,
   instanceId,
   panes,
@@ -74,6 +75,7 @@ export const TabStrip = memo(function TabStrip({
   onAnchor,
   deckSettings,
 }: {
+  mountKey(id: string): string;
   group: TabGroup;
   instanceId: string;
   panes: Pane[];
@@ -191,7 +193,7 @@ export const TabStrip = memo(function TabStrip({
               <Tab
                 key={pane.id}
                 pane={pane}
-                nativeTabId={`${instanceId}:${pane.id}`}
+                nativeTabId={`${instanceId}:${mountKey(pane.id)}`}
                 index={index}
                 tabCount={panes.length}
                 directory={directory}

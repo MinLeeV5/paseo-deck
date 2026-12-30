@@ -121,6 +121,7 @@ export function useWorkspaceFailure(hostId: string, id?: string) {
 const sessions = new Map<string, ReturnType<typeof createDeckBoardSync>>();
 const sessionCleanups = new Map<string, () => void>();
 
+export const beforeBoardReplace = boards.beforeReplace;
 export const readBoardSnapshot = boards.read;
 export const subscribeBoardSnapshot = boards.subscribe;
 export const readBoardFocus = boards.readFocus;

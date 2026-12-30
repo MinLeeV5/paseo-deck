@@ -1,3 +1,6 @@
+import { pendingEdits } from "./pending-edits";
+import { PendingEditsView } from "./pending-edits-view";
+import { beforeBoardReplace } from "./board-state";
 import {
   usePaseo,
   useRpc,
@@ -246,6 +249,54 @@ function HostBoard({
     retry: false,
     staleTime: Infinity,
   });
+  const edits = useMemo(() => pendingEdits(), [host.id]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const attributesFor = useCallback(
+    (pane: Pane, key: string) => {
+      try {
+        return bridge.data?.getPanelInstanceAttributes({
+          serverId: pane.serverId,
+          workspaceId: pane.workspaceId,
+          workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
+          tabId: instanceId + ":" + key,
+        });
+      } catch {
+        return undefined;
+      }
+    },
+    [bridge.data, instanceId],
+  );
+  useLayoutEffect(
+    () =>
+      beforeBoardReplace((id, prev, next) => {
+        if (id === host.id)
+          edits.transition(
+            prev.panes,
+            next.panes,
+            (p, key) => attributesFor(p, key)?.modified,
+          );
+      }),
+    [host.id, edits, attributesFor],
+  );
+  const releasePending = async (key: string) => {
+    const item = edits.pending().find((it) => it.key === key);
+    if (!item || !bridge.data) return;
+    const dirty = attributesFor(item.pane, key)?.modified;
+    if (
+      (dirty !== false || item.pane.target.kind === "draft") &&
+      !(await bridge.data.confirmDialog({
+        title: "结束本机编辑",
+        message:
+          "未确认保存的内容将丢失。请先在编辑器内保存或复制需要保留的内容。",
+        confirmLabel: "放弃更改",
+        cancelLabel: "继续编辑",
+        destructive: true,
+      }))
+    )
+      return;
+    edits.release(key);
+    setEditing(null);
+  };
   const browserTabs = useMemo(
     () => browserTabBridge(bridge.data),
     [bridge.data],
@@ -1095,7 +1146,7 @@ function HostBoard({
             serverId,
             workspaceId,
             workspace: createNativeWorkspaceRef(serverId, workspaceId),
-            tabId: `${instanceId}:${pane.id}`,
+            tabId: `${instanceId}:${edits.key(pane.id)}`,
           });
           if (!attributes.modified) continue;
           modified = true;
@@ -1458,7 +1509,7 @@ function HostBoard({
           serverId: pane.serverId,
           workspaceId: pane.workspaceId,
           workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
-          tabId: `${instanceId}:${pane.id}`,
+          tabId: `${instanceId}:${edits.key(pane.id)}`,
         });
         if (attributes?.modified && bridge.data) {
           const resume = attributes.suspendPendingSave?.();
@@ -1476,16 +1527,18 @@ function HostBoard({
           }
           if (!discard) return;
         }
-        setBoard((current) => {
-          const next = closeBoardTabs(current, [tabId], {
-            emptySplitBehavior: settingsRef.current.emptySplitBehavior,
-          });
-          return pane.presentation === "inspector" &&
-            pane.openerTabId &&
-            next.panes.some((value) => value.id === pane.openerTabId)
-            ? activateTab(next, pane.openerTabId)
-            : next;
-        });
+        edits.allow([pane], () =>
+          setBoard((current) => {
+            const next = closeBoardTabs(current, [tabId], {
+              emptySplitBehavior: settingsRef.current.emptySplitBehavior,
+            });
+            return pane.presentation === "inspector" &&
+              pane.openerTabId &&
+              next.panes.some((value) => value.id === pane.openerTabId)
+              ? activateTab(next, pane.openerTabId)
+              : next;
+          }),
+        );
       } catch (error) {
         toast.error(errorMessage(error));
       } finally {
@@ -1608,7 +1661,7 @@ function HostBoard({
               pane.serverId,
               pane.workspaceId,
             ),
-            tabId: `${instanceId}:${pane.id}`,
+            tabId: `${instanceId}:${edits.key(pane.id)}`,
           });
           if (!attributes?.modified || !bridge.data) continue;
           const resume = attributes.suspendPendingSave?.();
@@ -1689,7 +1742,7 @@ function HostBoard({
           serverId: pane.serverId,
           workspaceId: pane.workspaceId,
           workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
-          tabId: `${instanceId}:${pane.id}`,
+          tabId: `${instanceId}:${edits.key(pane.id)}`,
         });
         if (!attributes?.modified || !bridge.data) continue;
         const resume = attributes.suspendPendingSave?.();
@@ -2183,10 +2236,17 @@ function HostBoard({
   );
   const content = bridge.data ? (
     <>
+      <PendingEditsView
+        items={edits.pending()}
+        selected={editing}
+        choose={setEditing}
+        release={releasePending}
+        theme={theme}
+      />
       <RouteActivity bridge={bridge.data} onChange={setRouteActive} />
       <NativeKeyboard
         bridge={bridge.data}
-        enabled={routeActive && picker === null}
+        enabled={routeActive && picker === null && !editing}
         onNewTab={openNewTab}
         onCloseTab={closeCurrentTab}
         onCycleTab={cycleCurrentTab}
@@ -2197,7 +2257,7 @@ function HostBoard({
       />
       <DeckTabShortcuts
         active={routeActive}
-        pickerOpen={picker !== null}
+        pickerOpen={picker !== null || !!editing}
         onCycleTab={cycleCurrentTab}
       />
       {layout.compact && board.groups.length > 1 && (
@@ -2272,7 +2332,8 @@ function HostBoard({
       >
         {board.groups.map((group) => {
           const rect = geometry.get(group.id)!,
-            hidden = Boolean(visibleGroup && visibleGroup !== group.id),
+            hidden =
+              !!editing || Boolean(visibleGroup && visibleGroup !== group.id),
             insetX = rect.insetX,
             insetY = rect.insetY;
           return (
@@ -2289,6 +2350,7 @@ function HostBoard({
               }}
             >
               <TabStrip
+                mountKey={edits.key}
                 group={group}
                 instanceId={instanceId}
                 panes={groupPanes.get(group.id)!}
@@ -2359,37 +2421,74 @@ function HostBoard({
             </View>
           );
         })}
-        {board.panes.map((pane) => {
-          const group = board.groups.find((group) =>
-            group.tabIds.includes(pane.id),
-          )!;
-          const inspector = groupInspector(board, group);
-          const visible =
-            (group.activeTabId === pane.id ||
-              inspector?.opener.id === pane.id) &&
-            (!visibleGroup || visibleGroup === group.id);
+        {[
+          ...board.panes.map((pane) => ({
+            pane,
+            key: edits.key(pane.id),
+            saved: true,
+          })),
+          ...edits.pending().map((item) => ({ ...item, saved: false })),
+        ].map(({ pane, key, saved }) => {
+          const group = saved
+            ? board.groups.find((g) => g.tabIds.includes(pane.id))
+            : undefined;
+          const visible = group
+            ? !editing &&
+              (group.activeTabId === pane.id ||
+                groupInspector(board, group)?.opener.id === pane.id) &&
+              (!visibleGroup || visibleGroup === group.id)
+            : editing === key;
+          if (visible && saved) edits.visit(pane);
+          const live = () => edits.active(key, pane.id);
           return (
             <PaneFrame
-              key={pane.id}
+              key={key}
               pane={pane}
-              nativeTabId={`${instanceId}:${pane.id}`}
-              rect={tabRects.get(pane.id)!}
+              nativeTabId={instanceId + ":" + key}
+              rect={
+                saved
+                  ? tabRects.get(pane.id)!
+                  : {
+                      left: 0,
+                      top: 0,
+                      width: viewport.width,
+                      height: viewport.height,
+                    }
+              }
               bridge={bridge.data!}
               theme={theme}
               visible={visible}
-              focused={groupFocus === group.id && visible}
-              onFocus={focusTab}
-              onClose={closeTab}
-              onImport={importFromPane}
-              onOpen={openInPlace}
-              onOpenSide={openToSide}
-              onOpenSubagent={openSubagent}
-              onRetarget={retarget}
-              onState={setPaneState}
+              focused={visible && (!group || groupFocus === group.id)}
+              onFocus={(id) => {
+                if (live()) focusTab(id);
+              }}
+              onClose={(id) => {
+                if (live()) void closeTab(id);
+                else if (!saved) setEditing(null);
+              }}
+              onImport={(id) => {
+                if (live()) importFromPane(id);
+              }}
+              onOpen={(...args) => {
+                if (live()) openInPlace(...args);
+              }}
+              onOpenSide={(...args) => {
+                if (live()) openToSide(...args);
+              }}
+              onOpenSubagent={(...args) => {
+                if (live()) openSubagent(...args);
+              }}
+              onRetarget={(...args) => {
+                if (live()) retarget(...args);
+              }}
+              onState={(...args) => {
+                if (live()) setPaneState(...args);
+              }}
             />
           );
         })}
-        {!visibleGroup &&
+        {!editing &&
+          !visibleGroup &&
           calculatedLayout.dividers.map((divider) => (
             <LayoutDivider
               key={divider.id}
