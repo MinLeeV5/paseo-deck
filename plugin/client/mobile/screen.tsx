@@ -95,7 +95,6 @@ import {
   type MobileClose,
 } from "./deck-actions";
 import {
-  discardConfirmed,
   updateDraft,
   pendingDrafts,
   type FileDraft,
@@ -603,19 +602,13 @@ function MobileHostDeck({
       false,
     );
     if (!next) return;
-    const closedCards = request.panes.flatMap(
-      (p) => items.get(p.id)?.card ?? [],
-    );
-    setFileDrafts((current) =>
-      discardConfirmed(current, fileDrafts, closedCards),
-    );
+    // Keep local drafts available in pendingDrafts after a Deck-only close.
     if (request.scope === "all" || request.detach) {
       setView(defaultHome);
       setRemoved(null);
       return closeDrawer();
     }
-    if (request.scope === "removeOnly" || request.intent === "hide")
-      setRemoved(request.tabs[0]);
+    setRemoved(request.tabs[0]);
     if (parent) {
       closeSheet();
       return backToParent(parent);
@@ -816,11 +809,6 @@ function MobileHostDeck({
               return t?.title || t?.name;
             }
           }}
-          draftOf={(pane) => {
-            const card = items.get(pane.id)?.card;
-            return card ? fileDrafts[localCardKey(card)]?.draft : undefined;
-          }}
-          isRunning={(pane) => !!items.get(pane.id)?.card?.activity?.running}
           onClose={closeSheet}
           onGroups={
             sheet?.type === "more" && board.groups.length > 1

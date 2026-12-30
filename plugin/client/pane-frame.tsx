@@ -15,7 +15,6 @@ import {
 } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { Pane, RelatedTabs, TabGroup, Target } from "../shared/model";
-import type { DeckPreferences } from "../shared/settings";
 import {
   createNativeWorkspaceRef,
   type NativeBridge,
@@ -66,9 +65,7 @@ export const TabStrip = memo(function TabStrip({
   active,
   maximized,
   onSelect,
-  onRunningChange,
   onClose,
-  onRemoveOnly,
   onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
@@ -80,7 +77,6 @@ export const TabStrip = memo(function TabStrip({
   onMaximize,
   onOpenSettings,
   onAnchor,
-  deckSettings,
 }: {
   board: Board;
   openWorkspace(): void;
@@ -104,11 +100,8 @@ export const TabStrip = memo(function TabStrip({
   compact: boolean;
   active: boolean;
   maximized: boolean;
-  deckSettings: DeckPreferences;
   onSelect(id: string): void;
-  onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
-  onRemoveOnly(id: string): void;
   onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
@@ -233,12 +226,9 @@ export const TabStrip = memo(function TabStrip({
                 bridge={bridge}
                 theme={theme}
                 compact={compact}
-                deckSettings={deckSettings}
                 onOpen={onOpen}
                 onSelect={onSelect}
-                onRunningChange={onRunningChange}
                 onClose={onClose}
-                onRemoveOnly={onRemoveOnly}
                 onCloseTerminal={onCloseTerminal}
                 onArchive={onArchive}
                 onArchiveWorkspace={onArchiveWorkspace}
@@ -304,11 +294,8 @@ type TabProps = {
   bridge: NativeBridge;
   theme: PluginScreenProps["theme"];
   compact: boolean;
-  deckSettings: DeckPreferences;
   onSelect(id: string): void;
-  onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
-  onRemoveOnly(id: string): void;
   onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
@@ -404,11 +391,8 @@ const TabButton = memo(function TabButton({
   bridge,
   theme,
   compact,
-  deckSettings,
   onSelect,
-  onRunningChange,
   onClose,
-  onRemoveOnly,
   onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
@@ -436,10 +420,6 @@ const TabButton = memo(function TabButton({
   const statusLabel = statusBucket ? statusLabels[statusBucket] : "";
   const modifiedLabel = modified ? "有未保存的更改" : "";
   const label = `${title} · ${pane.workspaceName}${statusLabel ? ` · ${statusLabel}` : ""}${modifiedLabel ? ` · ${modifiedLabel}` : ""}`;
-  useLayoutEffect(() => {
-    onRunningChange(pane.id, statusBucket === "running");
-    return () => onRunningChange(pane.id, false);
-  }, [onRunningChange, pane.id, statusBucket]);
   useEffect(
     () => describeControl(`split-tab-${pane.id}`, label),
     [pane.id, label],
@@ -455,9 +435,7 @@ const TabButton = memo(function TabButton({
       directory={directory}
       bridge={bridge}
       theme={theme}
-      deckSettings={deckSettings}
       onClose={onClose}
-      onRemoveOnly={onRemoveOnly}
       onCloseTerminal={onCloseTerminal}
       onArchive={onArchive}
       onArchiveWorkspace={onArchiveWorkspace}

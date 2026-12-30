@@ -109,7 +109,7 @@ The sidebar action uses the host’s row menu integration, verified on Paseo 0.2
 - The workspace name appears in the split’s **···** menu under **在原工作区打开**. Select it to return to the original workspace. If syncing fails, the same menu offers **重试工作区同步**.
 - New Tabs appear at the end and preserve your selection and ordering. The bound split’s **＋** is scoped to that workspace. Use **··· → 添加到自由分屏** to add resources from another workspace.
 - Closing a followed Tab hides it in Deck. Restore it from **分屏操作 → 显示隐藏标签**. Closing and reopening it in the source workspace also brings it back. Drag a Tab into a free split to keep it as a manual Tab.
-- Confirm **分屏操作 → 从 Deck 移除工作区** to remove the binding and its followed views. Manual Tabs remain. Original Agents and terminals keep running. If a remote change removes an editor with unsaved changes, use **继续编辑** to resume it locally. Save before reloading or quitting. Temporary editors last for the current app session.
+- Select **×** or **··· → 从 Deck 移除工作区** to remove the binding and every Tab in that split, including manually added Tabs. Other splits keep their Tabs. The original workspace, Agents and terminals stay open. Use **继续编辑** to resume unsaved edits locally. Save before refreshing or quitting.
 - The device that added the workspace follows its Tabs. With sharing on, other devices use the last synced layout. An offline or loading source keeps its last snapshot until it can retry. Draft contents, unsaved edits and browser sessions stay on the device. Other devices may show a placeholder or a link back to the workspace.
 - Starting a binding requires a readable workspace layout, change subscriptions and cross-window locks. Individual resources can still be added without these capabilities. Mobile clients can view and manage existing bindings. To change the source, remove the binding and add it again on the new device.
 
@@ -119,7 +119,7 @@ Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser
 
 **待处理** lists Agents waiting for input or approval and failed runs. Tap **逐个处理** to open each conversation in turn. Resolving a request advances to the next one. Tap **下一项** to skip a request and leave it pending. **运行中** shows Agents that are starting up or running.
 
-Search across Deck or filter by split, project, and resource type. Tap **＋** beside a split to add an existing resource there. Choose **仅从 Deck 移除** from a card’s **⋯** menu to remove it without affecting the original resource. You can undo this for a few seconds.
+Search across Deck or filter by split, project, and resource type. Tap **＋** beside a split to add an existing resource there. Choose **关闭当前 Tab** or **在 Deck 隐藏** from a card’s **⋯** menu. If the original split still exists, you can undo the removal for a few seconds.
 
 From the overview or a split, tap **＋ → Agent → 新建 Agent**. Choose a destination split, an existing workspace, and a model. The name is optional. Tap **创建并打开** to add the new Agent to that split and open the conversation in Deck. No prompt is sent until you send the first message.
 
@@ -127,7 +127,7 @@ Open **⋯** at the top right of the overview, a conversation, or a resource. Fr
 
 The menu also includes workspace scripts, external links, plugins, and Deck settings. Start a configured script to view its terminal in Deck. Mobile Web supports plugin buttons exposed by the host. Native clients can open the original workspace from the plugin menu. External targets depend on the device. Desktop editors require a compatible desktop client.
 
-**关闭当前 Tab** follows your Deck settings and may archive an Agent or stop a terminal. **关闭所有 Tab** asks for confirmation and removes Tabs across all splits, leaving conversations and terminals intact. Save file edits before closing.
+**关闭当前 Tab** and **关闭所有 Tab** remove Deck views immediately. Closing all Tabs affects all splits and keeps workspace bindings, conversations and terminals. Unsaved file edits remain available locally.
 
 Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The conversation header’s **⋯** menu includes **在原 workspace 打开** (Open in original workspace).
 
@@ -191,7 +191,7 @@ Use **`··· → 排版`** for presets:
 
 Presets redistribute Tabs in free splits and keep bound splits intact. A preset with insufficient slots leaves the layout unchanged. Empty bindings still occupy a slot. At eight splits, free a slot before adding another workspace. Vertical stacking and equal sizing are also available.
 
-By default, closing a manual Tab keeps its Agent or terminal running. You can change this behavior in settings. Closing a running or initializing Agent Tab asks for confirmation; the Agent continues running after its Tab closes. **关闭所有 Tab** closes the whole board after confirming running Tabs and checking unsaved content; canceling any confirmation keeps the entire batch. Tab context menus provide rename, copy, reload, and close-left/right/others actions where applicable; those batch actions stay within the clicked Tab's group. Agent Tabs also offer **归档 Agent**: after confirmation, it archives the Agent and closes all of its Tabs on the board, stopping any running task.
+Closing Tabs skips confirmation and keeps Agents and terminals running, even if older settings specified archiving or termination. **关闭所有 Tab** applies to the whole board. The context menu actions to close left, right or other Tabs apply only to the current split. To stop a task, explicitly select **归档 Agent** or **关闭终端**.
 
 ## Use workspace actions
 
@@ -235,7 +235,7 @@ Shortcuts act on the focused split and follow Paseo's configured bindings. These
 | `Shift+F10`                   | Open the focused Tab's context menu                |
 | `Esc`                         | Dismiss a menu or cancel a drag                    |
 
-On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Settings → Shortcuts → Paseo Deck**. Outside Deck, the desktop app uses `Ctrl+Tab` and `Ctrl+Shift+Tab` to switch workspaces. On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts, with unsaved-content checks still in effect.
+On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Settings → Shortcuts → Paseo Deck**. Outside Deck, the desktop app uses `Ctrl+Tab` and `Ctrl+Shift+Tab` to switch workspaces. On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts.
 
 ## Scope and compatibility
 

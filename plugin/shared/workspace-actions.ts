@@ -148,11 +148,9 @@ export function detachWorkspace(
 ): Board {
   const group = board.groups.find((g) => g.binding?.id === bindingId);
   if (!group) return board;
-  const next = closeBoardTabs(
-    board,
-    board.panes.filter((p) => p.followedBy === bindingId).map((p) => p.id),
-    { emptySplitBehavior: "keep" },
-  );
+  const next = closeBoardTabs(board, group.tabIds, {
+    emptySplitBehavior: "keep",
+  });
   const unbound = {
     ...next,
     groups: next.groups.map((g) =>

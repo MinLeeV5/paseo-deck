@@ -6,7 +6,6 @@ import { Text, type PressableProps } from "react-native";
 import { mobilePageUrl } from "../shared/mobile-deck";
 import type { Pane, RelatedTabs, Target } from "../shared/model";
 import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
-import type { DeckPreferences } from "../shared/settings";
 import {
   editBoard,
   tabIsOnAnotherDevice,
@@ -42,9 +41,7 @@ export function TabContextMenu({
   directory,
   bridge,
   theme,
-  deckSettings,
   onClose,
-  onRemoveOnly,
   onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
@@ -61,9 +58,7 @@ export function TabContextMenu({
   directory?: Directory;
   bridge: NativeBridge;
   theme: PluginScreenProps["theme"];
-  deckSettings: DeckPreferences;
   onClose(tabId: string): void;
-  onRemoveOnly(tabId: string): void;
   onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
@@ -211,21 +206,11 @@ export function TabContextMenu({
       label: "在 Deck 隐藏",
       icon: "x",
       testID: testID + "-hide-in-deck",
-      onSelect: () => onRemoveOnly(pane.id),
+      onSelect: () => onClose(pane.id),
     });
   entries.push({ kind: "separator", key: "archive-separator" });
   if (pane.target.kind === "agent") {
     const agentId = pane.target.agentId;
-    if (!pane.followedBy && deckSettings.agentTabCloseAction === "archive") {
-      entries.push({
-        kind: "item",
-        key: "remove-from-deck",
-        label: "仅从 Deck 移除",
-        icon: "x",
-        testID: `${testID}-remove-from-deck`,
-        onSelect: () => onRemoveOnly(pane.id),
-      });
-    }
     entries.push({
       kind: "item",
       key: "archive-agent",
@@ -238,16 +223,6 @@ export function TabContextMenu({
     });
   } else if (pane.target.kind === "terminal") {
     const terminalId = pane.target.terminalId;
-    if (!pane.followedBy && deckSettings.terminalTabCloseAction === "kill") {
-      entries.push({
-        kind: "item",
-        key: "remove-from-deck",
-        label: "仅从 Deck 移除",
-        icon: "x",
-        testID: `${testID}-remove-from-deck`,
-        onSelect: () => onRemoveOnly(pane.id),
-      });
-    }
     entries.push({
       kind: "item",
       key: "close-terminal",

@@ -3,11 +3,10 @@ import {
   restoreEntry,
   selectionFor,
   closeSelection,
-  detachWorkspace,
 } from "../shared/workspace-actions";
 import { retargetWorkspacePane } from "../shared/workspace-reconcile";
 import { boardDeviceId } from "./board-state";
-import { closeIntent } from "./workspace-close";
+import { closeDeckGroup } from "./workspace-close";
 import { pendingEdits } from "./pending-edits";
 import { PendingEditsView } from "./pending-edits-view";
 import { beforeBoardReplace } from "./board-state";
@@ -42,10 +41,8 @@ import {
   addPane,
   closeBoardTabs,
   moveTab,
-  removeEmptyGroup,
   removeTab,
   removeWorkspaceTabs,
-  relatedTabIds,
   resourceKey,
   targetSchema,
   groupInspector,
@@ -228,8 +225,6 @@ function HostBoard({
     workarea = useRef<View>(null),
     anchors = useRef(new Map<string, View>());
   const pendingCloses = useRef(new Set<string>()),
-    runningTabs = useRef(new Set<string>()),
-    closingAll = useRef(false),
     terminalCreation = useRef(false),
     cancelFrame = useRef<(() => void) | null>(null),
     pendingResize = useRef<LayoutResize | null>(null),
@@ -1170,7 +1165,7 @@ function HostBoard({
       options?: { groupId?: string; confirm?: NativeBridge["confirmDialog"] },
     ): Promise<boolean> => {
       const native = bridge.data;
-      if (!native || archiving.current || closingAll.current) return false;
+      if (!native || archiving.current) return false;
       const serverId = host.id;
       const belongsToWorkspace = (pane: Pane) =>
         pane.serverId === serverId && pane.workspaceId === workspaceId;
@@ -1496,452 +1491,99 @@ function HostBoard({
     },
     [groupOf, showPicker],
   );
-  const onRunningChange = useCallback((tabId: string, running: boolean) => {
-    if (running) runningTabs.current.add(tabId);
-    else runningTabs.current.delete(tabId);
-  }, []);
-  const confirmRunningTabs = useCallback(
-    async (panes: Pane[]) => {
-      if (!settingsRef.current.confirmRemoveRunningAgentTab) return true;
-      const running = panes.filter((pane) => {
-        if (runningTabs.current.has(pane.id)) return true;
-        if (pane.target.kind !== "agent") return false;
-        const agentId = pane.target.agentId;
-        const agent = directoryRef.current?.agents.find(
-          (item) => item.id === agentId,
-        );
-        return agent && isRunning(agent);
-      });
-      if (!running.length) return true;
-      if (!bridge.data) return false;
-      const titles = running.map((pane) => {
-        const agentId =
-          pane.target.kind === "agent" ? pane.target.agentId : null;
-        const title = directoryRef.current?.agents.find(
-          (item) => item.id === agentId,
-        )?.title;
-        return `「${title ?? pane.title}」`;
-      });
-      return bridge.data.confirmDialog({
-        title: "关闭运行中的 Tab",
-        message: `${titles.join("、")}仍在运行，确定${panes.length === 1 ? "关闭这个 Tab" : "关闭所选 Tab"}吗？\n\n关闭只会移除工作台中的标签页，Agent 会继续运行，可从添加面板重新打开。`,
-        confirmLabel: "关闭 Tab",
-        cancelLabel: "取消",
-        destructive: false,
-      });
-    },
-    [bridge.data],
-  );
-  const closeTab = useCallback(
-    async (tabId: string, options?: { removeOnly?: boolean }) => {
-      const pane = boardRef.current.panes.find((item) => item.id === tabId);
-      if (!pane || pendingCloses.current.has(tabId)) return;
-      const action = closeIntent(
-        pane,
-        options?.removeOnly ? "removeOnly" : "single",
-        pane.target.kind === "agent" &&
-          settingsRef.current.agentTabCloseAction === "archive"
-          ? "archive"
-          : pane.target.kind === "terminal" &&
-              settingsRef.current.terminalTabCloseAction === "kill"
-            ? "kill"
-            : "remove",
-      );
-      if (action === "kill" || action === "archive") {
-        if (
-          pane.target.kind === "agent" &&
-          settingsRef.current.agentTabCloseAction === "archive"
-        ) {
-          await archiveAgent(pane.target.agentId);
-          return;
-        }
-        if (
-          pane.target.kind === "terminal" &&
-          settingsRef.current.terminalTabCloseAction === "kill"
-        ) {
-          await closeTerminalSession(pane.target.terminalId);
-          return;
-        }
-      }
-      pendingCloses.current.add(tabId);
-      try {
-        if (!(await confirmRunningTabs([pane]))) return;
-        const attributes = bridge.data?.getPanelInstanceAttributes({
-          serverId: pane.serverId,
-          workspaceId: pane.workspaceId,
-          workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
-          tabId: `${instanceId}:${edits.key(pane.id)}`,
-        });
-        if (attributes?.modified && bridge.data) {
-          const resume = attributes?.suspendPendingSave?.();
-          let discard = false;
-          try {
-            discard = await bridge.data.confirmDialog({
-              title: "文件尚未保存",
-              message: "关闭这个 Tab 并放弃未保存的更改？",
-              confirmLabel: "放弃更改并关闭",
-              cancelLabel: "继续编辑",
-              destructive: true,
-            });
-          } finally {
-            if (!discard) resume?.();
-          }
-          if (!discard) return;
-        }
-        if (
-          pane.target.kind === "draft" &&
-          !attributes?.modified &&
-          bridge.data &&
-          !(await bridge.data.confirmDialog({
-            destructive: true,
-            title: "关闭草稿",
-            message: "确认已保留需要的内容？",
-            confirmLabel: "继续关闭",
-            cancelLabel: "继续编辑",
-          }))
-        )
-          return;
-        edits.allow([pane], () =>
-          setBoard((current) => {
-            const next = closeSelection(
-              current,
-              { panes: [pane], virtual: [] },
-              settingsRef.current.emptySplitBehavior === "keep",
-            );
-            return pane.presentation === "inspector" &&
-              pane.openerTabId &&
-              next.panes.some((value) => value.id === pane.openerTabId)
-              ? activateTab(next, pane.openerTabId)
-              : next;
-          }),
-        );
-      } catch (error) {
-        toast.error(errorMessage(error));
-      } finally {
-        pendingCloses.current.delete(tabId);
-      }
-    },
-    [
-      archiveAgent,
-      bridge.data,
-      closeTerminalSession,
-      confirmRunningTabs,
-      instanceId,
-      setBoard,
-      toast,
-    ],
-  );
-  const closeEmptyGroup = useCallback(
-    (groupId: string) => {
-      const current = boardRef.current;
-      const next = setBoard((value) => removeEmptyGroup(value, groupId));
-      if (next === current) return;
-      cancelFrame.current?.();
-      cancelFrame.current = null;
-      pendingResize.current = null;
-      resizeStart.current = null;
-      const index = current.groups.findIndex((group) => group.id === groupId);
-      const remaining = next.groups[Math.min(index, next.groups.length - 1)];
-      setFocusedGroup(remaining.id);
+  // Closing a view is a board edit. Let pendingEdits retain dirty editors
+  // and drafts just as it does for a removal from another device.
+  const focusAfterClose = useCallback((groupId: string, index: number) => {
+    const groups = boardRef.current.groups;
+    const remaining =
+      groups.find((g) => g.id === groupId) ??
+      groups[Math.min(index, groups.length - 1)];
+    if (!remaining) return;
+    setFocusedGroup(remaining.id);
+    if (remaining.id !== groupId) {
       setMaximized((value) => (value === groupId ? null : value));
       setPicker((value) => (value?.groupId === groupId ? null : value));
-      actionOwner.current = remaining.activeTabId;
-      scheduleFrame(() =>
-        focusControl(
-          remaining.activeTabId
-            ? `split-tab-${remaining.activeTabId}`
-            : `split-add-${remaining.id}`,
-        ),
-      );
+    }
+    actionOwner.current = remaining.activeTabId;
+    scheduleFrame(() =>
+      focusControl(
+        remaining.activeTabId
+          ? `split-tab-${remaining.activeTabId}`
+          : `split-add-${remaining.id}`,
+      ),
+    );
+  }, []);
+  const closeTab = useCallback(
+    (tabId: string, scope: RelatedTabs | "single" = "single") => {
+      const board = boardRef.current;
+      const group = board.groups.find((g) => g.tabIds.includes(tabId));
+      if (!group) return;
+      const selection = selectionFor(board, tabId, scope);
+      if (selection.panes.some((p) => pendingCloses.current.has(p.id))) return;
+      const pane = scope === "single" ? selection.panes[0] : undefined;
+      const keep =
+        scope !== "single" || settingsRef.current.emptySplitBehavior === "keep";
+      try {
+        setBoard((current) => {
+          const next = closeSelection(current, selection, keep);
+          return pane?.presentation === "inspector" &&
+            pane.openerTabId &&
+            !next.panes.some((p) => p.id === pane.id) &&
+            next.panes.some((p) => p.id === pane.openerTabId)
+            ? activateTab(next, pane.openerTabId)
+            : next;
+        });
+        focusAfterClose(group.id, board.groups.indexOf(group));
+      } catch (error) {
+        toast.error(errorMessage(error));
+      }
     },
-    [setBoard],
+    [focusAfterClose, setBoard, toast],
+  );
+  const closeGroup = useCallback(
+    (groupId: string) => {
+      const board = boardRef.current;
+      const group = board.groups.find((g) => g.id === groupId);
+      if (!group || group.tabIds.some((id) => pendingCloses.current.has(id)))
+        return;
+      try {
+        setBoard(
+          closeDeckGroup(
+            board,
+            group,
+            settingsRef.current.emptySplitBehavior === "keep",
+          ),
+        );
+        focusAfterClose(groupId, board.groups.indexOf(group));
+      } catch (error) {
+        toast.error(errorMessage(error));
+      }
+    },
+    [focusAfterClose, setBoard, toast],
   );
   const closeCurrentTab = useCallback(() => {
     const group = boardRef.current.groups.find(
       (item) => item.id === (visibleGroup ?? groupFocus),
     );
-    const tabId = group?.activeTabId;
-    if (!tabId) {
-      if (group?.binding) focusControl(`split-add-${group.id}`);
-      else if (group) closeEmptyGroup(group.id);
-      return;
-    }
-    const previousIndex = boardRef.current.groups.findIndex(
-      (item) => item.id === group.id,
-    );
-    void closeTab(tabId).then(() => {
-      if (boardRef.current.panes.some((pane) => pane.id === tabId)) return;
-      const groups = boardRef.current.groups;
-      const remaining =
-        groups.find((item) => item.id === group.id) ??
-        groups[Math.min(previousIndex, groups.length - 1)];
-      if (!remaining) return;
-      setFocusedGroup(remaining.id);
-      scheduleFrame(() =>
-        focusControl(
-          remaining.activeTabId
-            ? `split-tab-${remaining.activeTabId}`
-            : `split-add-${remaining.id}`,
-        ),
-      );
-    });
-  }, [closeTab, closeEmptyGroup, groupFocus, visibleGroup]);
-  const closeTabAndFocus = useCallback(
-    async (tabId: string, options?: { removeOnly?: boolean }) => {
-      const group = groupOf(tabId);
-      if (!group) return;
-      const previousIndex = boardRef.current.groups.findIndex(
-        (item) => item.id === group.id,
-      );
-      await closeTab(tabId, options);
-      const groups = boardRef.current.groups;
-      const remaining =
-        groups.find((item) => item.id === group.id) ??
-        groups[Math.min(previousIndex, groups.length - 1)];
-      if (!remaining) return;
-      setFocusedGroup(remaining.id);
-      scheduleFrame(() =>
-        focusControl(
-          remaining.activeTabId
-            ? `split-tab-${remaining.activeTabId}`
-            : `split-add-${remaining.id}`,
-        ),
-      );
-    },
-    [closeTab, groupOf],
-  );
-  const closeTabs = useCallback(
-    async (
-      groupId: string,
-      ids: string[],
-      removeGroup = false,
-      selection?: ReturnType<typeof selectionFor>,
-      unbind?: string,
-    ) => {
-      const group = boardRef.current.groups.find((item) => item.id === groupId);
-      if (
-        !group ||
-        (!ids.length && !selection?.virtual.length && !unbind) ||
-        (removeGroup && boardRef.current.groups.length <= 1) ||
-        closingAll.current ||
-        ids.some((id) => pendingCloses.current.has(id))
-      )
-        return;
-      const closing = boardRef.current.panes.filter((pane) =>
-        ids.includes(pane.id),
-      );
-      const resumes: (() => void)[] = [];
-      let committed = false;
-      closingAll.current = true;
-      ids.forEach((id) => pendingCloses.current.add(id));
-      try {
-        if (!(await confirmRunningTabs(closing))) return;
-        for (const pane of closing) {
-          const attributes = bridge.data?.getPanelInstanceAttributes({
-            serverId: pane.serverId,
-            workspaceId: pane.workspaceId,
-            workspace: createNativeWorkspaceRef(
-              pane.serverId,
-              pane.workspaceId,
-            ),
-            tabId: `${instanceId}:${edits.key(pane.id)}`,
-          });
-          if (
-            (!attributes?.modified && pane.target.kind !== "draft") ||
-            !bridge.data
-          )
-            continue;
-          const resume = attributes?.suspendPendingSave?.();
-          if (resume) resumes.push(resume);
-          const discard = await bridge.data.confirmDialog({
-            title: "文件尚未保存",
-            message: `「${pane.title}」有未保存的更改。放弃这些更改并继续关闭所选 Tab？`,
-            confirmLabel: "放弃更改并继续",
-            cancelLabel: "取消关闭",
-            destructive: true,
-          });
-          if (!discard) return;
-        }
-        if (removeGroup && boardRef.current.groups.length <= 1) return;
-        const confirmed = { panes: closing, virtual: selection?.virtual ?? [] };
-        edits.allow(closing, () =>
-          setBoard((current) => {
-            if (unbind) {
-              const latest = current.groups.find(
-                (g) => g.binding?.id === unbind,
-              );
-              if (!latest) return current;
-              if (
-                JSON.stringify(latest.tabIds) !==
-                  JSON.stringify(group.tabIds) ||
-                closing.some(
-                  (p) =>
-                    !current.panes.some(
-                      (now) =>
-                        now.id === p.id &&
-                        now.followedBy === unbind &&
-                        resourceKey(now) === resourceKey(p),
-                    ),
-                )
-              )
-                throw new Error("工作区内容已变化，请重新确认。");
-              return detachWorkspace(
-                current,
-                unbind,
-                settingsRef.current.emptySplitBehavior === "keep",
-              );
-            }
-            return closeSelection(current, confirmed, true);
-          }),
-        );
-        if (unbind) {
-          setMaximized(null);
-          setFocusedGroup(
-            boardRef.current.groups.find((g) => g.id === groupId)?.id ??
-              boardRef.current.groups[0].id,
-          );
-          committed = true;
-          return;
-        }
-        committed = true;
-        if (removeGroup) {
-          closeEmptyGroup(group.id);
-          return;
-        }
-        setFocusedGroup(group.id);
-        const activeId = boardRef.current.groups.find(
-          (item) => item.id === group.id,
-        )?.activeTabId;
-        scheduleFrame(() =>
-          focusControl(
-            activeId ? `split-tab-${activeId}` : `split-add-${group.id}`,
-          ),
-        );
-      } catch (error) {
-        toast.error(errorMessage(error));
-      } finally {
-        if (!committed) resumes.forEach((resume) => resume());
-        ids.forEach((id) => pendingCloses.current.delete(id));
-        closingAll.current = false;
-      }
-    },
-    [
-      bridge.data,
-      confirmRunningTabs,
-      closeEmptyGroup,
-      instanceId,
-      setBoard,
-      toast,
-    ],
-  );
-  const closeRelatedTabs = useCallback(
-    async (tabId: string, scope: RelatedTabs) => {
-      const group = groupOf(tabId);
-      if (group)
-        await closeTabs(
-          group.id,
-          relatedTabIds(boardRef.current, tabId, scope),
-          false,
-          selectionFor(boardRef.current, tabId, scope),
-        );
-    },
-    [closeTabs, groupOf],
-  );
-  const closeGroup = useCallback(
-    (groupId: string) => {
-      const group = boardRef.current.groups.find((item) => item.id === groupId);
-      if (group?.binding) {
-        const binding = group.binding;
-        const ids = boardRef.current.panes
-          .filter((p) => p.followedBy === binding.id)
-          .map((p) => p.id);
-        void bridge.data
-          ?.confirmDialog({
-            destructive: false,
-            title: "从 Deck 移除工作区",
-            message:
-              "解除「" +
-              binding.name +
-              "」绑定，将移除 " +
-              ids.length +
-              " 个跟随标签，保留 " +
-              (group.tabIds.length - ids.length) +
-              " 个手动标签。原会话与终端会继续运行。",
-            confirmLabel: "移除工作区",
-            cancelLabel: "取消",
-          })
-          .then((ok) => {
-            if (!ok) return;
-            const latest = boardRef.current.groups.find(
-              (g) => g.id === groupId,
-            );
-            if (
-              latest?.binding?.id !== binding.id ||
-              JSON.stringify(latest.tabIds) !== JSON.stringify(group.tabIds)
-            ) {
-              toast.error("工作区已变化，请重新确认。");
-              return;
-            }
-            void closeTabs(groupId, ids, false, undefined, binding.id);
-          });
-        return;
-      }
-      if (!group || boardRef.current.groups.length <= 1) return;
-      if (!group.tabIds.length) closeEmptyGroup(groupId);
-      else void closeTabs(groupId, group.tabIds, true);
-    },
-    [closeEmptyGroup, closeTabs, bridge.data, toast],
-  );
-  const closeAllTabs = useCallback(async () => {
-    if (closingAll.current || pendingCloses.current.size) return;
-    closingAll.current = true;
+    if (!group) return;
+    if (group.activeTabId) closeTab(group.activeTabId);
+    else if (group.binding) focusControl(`split-add-${group.id}`);
+    else closeGroup(group.id);
+  }, [closeTab, closeGroup, groupFocus, visibleGroup]);
+  const closeAllTabs = useCallback(() => {
+    if (pendingCloses.current.size) return;
     const selection = selectionFor(boardRef.current, "", "all");
-    const closing = selection.panes;
-    closing.forEach((pane) => pendingCloses.current.add(pane.id));
-    const resumes: (() => void)[] = [];
-    let committed = false;
     try {
-      if (!(await confirmRunningTabs(closing))) return;
-      for (const pane of closing) {
-        const attributes = bridge.data?.getPanelInstanceAttributes({
-          serverId: pane.serverId,
-          workspaceId: pane.workspaceId,
-          workspace: createNativeWorkspaceRef(pane.serverId, pane.workspaceId),
-          tabId: `${instanceId}:${edits.key(pane.id)}`,
-        });
-        if (
-          (!attributes?.modified && pane.target.kind !== "draft") ||
-          !bridge.data
-        )
-          continue;
-        const resume = attributes?.suspendPendingSave?.();
-        if (resume) resumes.push(resume);
-        const discard = await bridge.data.confirmDialog({
-          title: "文件尚未保存",
-          message: `「${pane.title}」有未保存的更改。放弃这些更改并继续关闭所有 Tab？`,
-          confirmLabel: "放弃更改并继续",
-          cancelLabel: "取消关闭所有 Tab",
-          destructive: true,
-        });
-        if (!discard) return;
-      }
-      edits.allow(closing, () =>
-        setBoard((current) =>
-          closeConfirmedTabs(closeSelection(current, selection), []),
-        ),
+      setBoard((current) =>
+        closeConfirmedTabs(closeSelection(current, selection), []),
       );
-      committed = true;
       setMaximized(null);
       setFocusedGroup(boardRef.current.groups[0].id);
       actionOwner.current = null;
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
-      if (!committed) resumes.forEach((resume) => resume());
-      closing.forEach((pane) => pendingCloses.current.delete(pane.id));
-      closingAll.current = false;
     }
-  }, [bridge.data, confirmRunningTabs, instanceId, setBoard, toast]);
+  }, [setBoard, toast]);
   const retarget = useCallback(
     (tabId: string, target: Target) => {
       const parsed = targetSchema.safeParse(target);
@@ -2378,20 +2020,14 @@ function HostBoard({
           label: pane.followedBy ? "在 Deck 隐藏" : "关闭当前 Tab",
           icon: "X",
           category: "关闭",
-          run: run(() => void closeTab(pane.id)),
+          run: run(() => closeTab(pane.id)),
         });
       } else if (!binding && board.groups.length > 1)
         actions.push({
           label: "关闭空分屏",
           icon: "X",
           category: "其它",
-          run: run(() => {
-            setBoard((current) => ({
-              ...current,
-              groups: current.groups.filter((item) => item.id !== group.id),
-            }));
-            setMaximized(null);
-          }),
+          run: run(() => closeGroup(group.id)),
         });
       actions.push({
         label: "关闭所有 Tab",
@@ -2401,7 +2037,7 @@ function HostBoard({
         disabled:
           !board.panes.length &&
           !board.groups.some((g) => g.binding?.entries.some((e) => !e.hidden)),
-        run: run(() => void closeAllTabs()),
+        run: run(closeAllTabs),
       });
       return actions;
     },
@@ -2495,10 +2131,6 @@ function HostBoard({
         </Text>
       </View>
     );
-  const removeOnlyTab = useCallback(
-    (tabId: string) => void closeTabAndFocus(tabId, { removeOnly: true }),
-    [closeTabAndFocus],
-  );
   const content = bridge.data ? (
     <>
       <PendingEditsView
@@ -2657,11 +2289,8 @@ function HostBoard({
                 compact={layout.compact}
                 active={routeActive && !hidden}
                 maximized={maximized === group.id}
-                deckSettings={deckSettings}
                 onSelect={selectTab}
-                onRunningChange={onRunningChange}
-                onClose={closeTabAndFocus}
-                onRemoveOnly={removeOnlyTab}
+                onClose={closeTab}
                 onCloseTerminal={closeTerminalSession}
                 onArchive={archiveAgent}
                 onArchiveWorkspace={archiveWorkspace}
@@ -2670,7 +2299,7 @@ function HostBoard({
                     ? closeGroup
                     : undefined
                 }
-                onCloseRelated={closeRelatedTabs}
+                onCloseRelated={closeTab}
                 onResourceChanged={directory.refetch}
                 onAdd={showPicker}
                 onMenu={showMenu}
@@ -2756,7 +2385,7 @@ function HostBoard({
                 if (live()) focusTab(id);
               }}
               onClose={(id) => {
-                if (live()) void closeTab(id);
+                if (live()) closeTab(id);
                 else if (!saved) setEditing(null);
               }}
               onImport={(id) => {

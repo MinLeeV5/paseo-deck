@@ -368,45 +368,9 @@ export function DeckSettingsContent({ host, theme, layout }: PluginHostProps) {
         "deck-settings-section-close",
         <>
           {renderSelect({
-            testID: "deck-setting-agent-close",
-            label: "关闭 Agent Tab 时",
-            hint: layout.compact
-              ? "关闭单个 Agent 时按此设置执行。批量关闭只移除标签。"
-              : "控制点击 × 或 ⌘W 关闭单个 Agent 标签的默认行为。批量关闭始终仅移除视图；右键菜单会同时保留互补操作。",
-            value: settings.agentTabCloseAction,
-            options: [
-              { label: "仅从 Deck 移除标签", value: "remove" },
-              { label: "归档 Agent", value: "archive" },
-            ],
-            onValueChange: (agentTabCloseAction) =>
-              update({ agentTabCloseAction }),
-          })}
-          {renderSelect({
-            testID: "deck-setting-terminal-close",
-            label: "关闭终端 Tab 时",
-            hint: layout.compact
-              ? "仅移除标签会保留终端进程。批量关闭只移除标签。"
-              : "控制关闭单个终端标签的默认行为。右键终端标签或添加面板终端行也可随时直接关闭终端进程。",
-            value: settings.terminalTabCloseAction,
-            options: [
-              { label: "仅从 Deck 移除标签", value: "remove" },
-              { label: "关闭并终止终端", value: "kill" },
-            ],
-            onValueChange: (terminalTabCloseAction) =>
-              update({ terminalTabCloseAction }),
-          })}
-          {renderSwitch({
-            testID: "deck-setting-confirm-remove-running",
-            label: "移除运行中 Agent Tab 时确认",
-            hint: "仅从 Deck 移除标签不会中断任务。关闭此项后移除运行中标签不再弹窗。",
-            value: settings.confirmRemoveRunningAgentTab,
-            onValueChange: (confirmRemoveRunningAgentTab) =>
-              update({ confirmRemoveRunningAgentTab }),
-          })}
-          {renderSelect({
             testID: "deck-setting-destructive-confirm",
             label: "归档 Agent / 关闭终端确认策略",
-            hint: "默认仅在归档运行中 Agent 或关闭终端时提示确认；空闲 Agent 可直接归档。",
+            hint: "关闭 Tab 或分屏只从 Deck 移除。此设置只用于主动归档 Agent 或结束终端进程。",
             value: settings.destructiveCloseConfirmation,
             options: [
               { label: "仅运行中确认（终端每次确认）", value: "running_only" },

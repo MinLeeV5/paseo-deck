@@ -158,10 +158,10 @@ test("a fully bound mobile layout disallows wrong destinations and undersized pr
   );
 });
 
-test("single mobile close hides followed agents and terminals, rejects stale approvals", () => {
-  for (const [preferred, target] of [
-    ["archive", { kind: "agent", agentId: "a" }],
-    ["kill", { kind: "terminal", terminalId: "a" }],
+test("mobile close hides followers, removes manual tabs, and rejects stale selections", () => {
+  for (const target of [
+    { kind: "agent", agentId: "a" },
+    { kind: "terminal", terminalId: "a" },
   ]) {
     const source = { ...join.entries[0], pane: { ...pane("a"), target } };
     const b = bindWorkspace(emptyBoard, { ...join, entries: [source] });
@@ -170,7 +170,6 @@ test("single mobile close hides followed agents and terminals, rejects stale app
       b.groups[0],
       b.panes[0],
       "single",
-      preferred,
     );
     assert.equal(req.intent, "hide");
     const hidden = actions.applyMobileClose(b, req, false);
@@ -181,25 +180,24 @@ test("single mobile close hides followed agents and terminals, rejects stale app
       [source.pane],
       actions.mobileDestination(b.groups[0]),
     );
-    const destructive = actions.prepareMobileClose(
+    const manualClose = actions.prepareMobileClose(
       manual,
       manual.groups[0],
       manual.panes[0],
       "single",
-      preferred,
     );
-    assert.equal(destructive.intent, preferred);
-    assert.throws(() => actions.validateMobileClose(b, destructive));
+    assert.equal(manualClose.intent, "remove");
+    assert.throws(() => actions.validateMobileClose(b, manualClose));
     assert.throws(() => actions.validateMobileClose(manual, req));
     assert.throws(() =>
       actions.applyMobileClose(
         { ...manual, panes: [pane("a", "other")] },
-        destructive,
+        manualClose,
         false,
       ),
     );
     const moved = moveTab(manual, "a", "split", true);
-    assert.throws(() => actions.validateMobileClose(moved, destructive));
+    assert.throws(() => actions.validateMobileClose(moved, manualClose));
   }
 });
 
@@ -216,7 +214,6 @@ test("bulk mobile close includes locators and placeholders but skips late tabs a
     current.groups[0],
     current.panes[0],
     "all",
-    "archive",
   );
   const late = addPane(current, pane("new"));
   const result = actions.applyMobileClose(late, req, false);
@@ -231,21 +228,20 @@ test("bulk mobile close includes locators and placeholders but skips late tabs a
   assert.throws(() => actions.applyMobileClose(changed, req, false));
 });
 
-test("detach removes only followers, confirmation expires if new followers arrive", () => {
+test("detach removes the whole bound split and rejects a changed selection", () => {
   const current = addPane(bound, pane("manual"));
   const req = actions.prepareMobileClose(
     current,
     current.groups[0],
     current.panes[0],
     "detach",
-    "archive",
   );
   assert.deepEqual(
     req.panes.map((p) => p.id),
-    ["a", "b", "c", "d"],
+    ["a", "b", "c", "d", "manual"],
   );
   const detached = actions.applyMobileClose(current, req, false);
-  assert.deepEqual(detached.groups[0].tabIds, ["manual"]);
+  assert.deepEqual(detached.groups[0].tabIds, []);
   assert.equal(detached.groups[0].binding, undefined);
   const added = bindWorkspace(emptyBoard, {
     ...join,
@@ -350,68 +346,44 @@ test("independent locations in the same file keep their own drafts after one is 
   const recovered = drafts.pendingDrafts(next, [second]);
   assert.equal(recovered[0].target.lineStart, 1);
 });
-test("confirmation cannot discard a newer draft", () => {
+test("closing a mobile split leaves the latest local file draft recoverable", () => {
   const file = card("w", { kind: "file", path: "main.ts" });
   const draft = {
     original: { text: "base", modifiedAt: 1, revision: "a" },
     text: "edit",
   };
-  const snapshot = drafts.updateDraft({}, file, () => draft);
-  const updated = drafts.updateDraft(snapshot, file, (current) => ({
-    ...current,
-    text: "edited after confirm",
-  }));
-  assert.deepEqual(drafts.discardConfirmed(updated, snapshot, [file]), updated);
-  assert.deepEqual(drafts.discardConfirmed(snapshot, snapshot, [file]), {});
+  const local = drafts.updateDraft({}, file, () => draft);
+  const before = addPane(bound, { ...pane("file"), target: file.target });
+  const req = actions.prepareMobileClose(
+    before,
+    before.groups[0],
+    undefined,
+    "detach",
+  );
+  const after = actions.applyMobileClose(before, req, false);
+  assert.equal(after.panes.length, 0);
+  assert.deepEqual(drafts.pendingDrafts(local, []), [file]);
 });
 
-test("host archive and kill effects only run for a still-manual, individually confirmed tab", async () => {
-  const calls = [];
-  const effects = {
-    archive: async (id) => calls.push(["archive", id]),
-    kill: async (id) => calls.push(["kill", id]),
-  };
-  for (const [action, target] of [
-    ["archive", { kind: "agent", agentId: "session" }],
-    ["kill", { kind: "terminal", terminalId: "shell" }],
+test("ordinary mobile closes only produce Deck edits for manual agents and terminals", () => {
+  for (const target of [
+    { kind: "agent", agentId: "session" },
+    { kind: "terminal", terminalId: "shell" },
   ]) {
-    const source = { ...pane("x"), target };
-    const follow = bindWorkspace(emptyBoard, {
-      ...join,
-      entries: [{ id: "x", sourceIds: ["first"], pane: source }],
-    });
-    const manual = actions.addMobilePanes(
-      follow,
-      [source],
-      actions.mobileDestination(follow.groups[0]),
-    );
-    const request = (board, scope) =>
-      actions.prepareMobileClose(
+    const item = { ...pane("x"), target };
+    const board = addPane(emptyBoard, item);
+    for (const scope of ["single", "all"]) {
+      const req = actions.prepareMobileClose(
         board,
         board.groups[0],
-        board.panes[0],
+        item,
         scope,
-        action,
       );
-    const before = calls.length;
-    for (const scope of ["single", "all", "detach", "removeOnly"]) {
-      await actions.runMobileHostClose(follow, request(follow, scope), effects);
-      if (scope !== "single")
-        await actions.runMobileHostClose(
-          manual,
-          request(manual, scope),
-          effects,
-        );
+      assert.equal(req.intent, "remove");
+      assert.equal(actions.applyMobileClose(board, req, false).panes.length, 0);
+      assert.deepEqual(board.panes[0].target, target);
     }
-    const approval = request(manual, "single");
-    await assert.rejects(actions.runMobileHostClose(follow, approval, effects));
-    assert.equal(calls.length, before);
-    await actions.runMobileHostClose(manual, approval, effects);
   }
-  assert.deepEqual(calls, [
-    ["archive", "session"],
-    ["kill", "shell"],
-  ]);
 });
 
 test("an empty split with only a native placeholder supports close-all", () => {
@@ -424,7 +396,6 @@ test("an empty split with only a native placeholder supports close-all", () => {
     only.groups[0],
     undefined,
     "all",
-    "kill",
   );
   const closed = actions.applyMobileClose(only, req, false);
   assert.equal(closed.groups[0].binding.entries[0].hidden, true);

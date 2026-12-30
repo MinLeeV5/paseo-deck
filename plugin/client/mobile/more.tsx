@@ -1,32 +1,19 @@
 import { usePaseo, type PluginHostProps } from "@getpaseo/plugin/client";
-import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
-import {
-  QueryClientProvider,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import type { Board, Pane, TabGroup, SourceEntry } from "../../shared/model";
-import { shouldConfirmCloseAction } from "../../shared/settings";
-import { directoryKey } from "../directory";
 import type { NativeBridge } from "../native-types";
 import type { PaseoWorkspace } from "../paseo-types";
 import { DeckSettingsContent } from "../settings-screen";
-import { useDeckSettings } from "../settings-state";
 import {
   moveChoices,
   layoutChoices,
   type LayoutCommand,
   type MoveCommand,
 } from "../split-menu";
-import { readBoardSnapshot } from "../board-state";
-import { closeIntent } from "../workspace-close";
-import {
-  prepareMobileClose,
-  runMobileHostClose,
-  type MobileClose,
-} from "./deck-actions";
+import { prepareMobileClose, type MobileClose } from "./deck-actions";
 import { MenuRow } from "./menu-row";
 import {
   ExternalTargets,
@@ -39,7 +26,6 @@ import {
   mobileStyles as s,
   mobileTouchSize,
 } from "./ui";
-import type { FileDraft } from "./file-drafts";
 import type { HomeItem } from "./home-model";
 import { MobileResourceIcon } from "./resource-icon";
 
@@ -51,18 +37,10 @@ const titles = {
   scripts: "启动脚本",
   external: "外部打开",
   settings: "Deck 设置",
-  confirm: "确认操作",
   hidden: "显示隐藏标签",
   groups: "选择分屏",
 };
 type Page = keyof typeof titles;
-type CloseRequest = {
-  action: MobileClose;
-  dirty: Map<string, FileDraft | undefined>;
-  running: boolean;
-  label: string;
-  description: string;
-};
 type MoreProps = PluginHostProps & {
   board: Board;
   group: TabGroup;
@@ -73,9 +51,7 @@ type MoreProps = PluginHostProps & {
   error?: string | null;
   titleOf(pane: Pane): string;
   entryTitle(entry: SourceEntry): string | undefined | null;
-  draftOf(pane: Pane): FileDraft | undefined;
   liveTerminalIds: string[];
-  isRunning(pane: Pane): boolean;
   onClose(): void;
   onOpen?(): void;
   onOriginal?(): void;
@@ -116,13 +92,7 @@ export function MobileMore(props: MoreProps) {
   ].filter(Boolean).length;
   const compactLabels = (width - 24) / shortcutCount < 86 * fontScale;
   const [page, setPage] = useState<Page>("root");
-  const [request, setRequest] = useState<CloseRequest>();
-  const [busy, setBusy] = useState(false);
-  const submitting = useRef(false);
-  const settings = useDeckSettings(host.id);
   const paseo = usePaseo();
-  const cache = useQueryClient();
-  const toast = useToast();
   const pane = item?.pane;
   // Workspace summaries can lag behind script events. Refresh just the
   // selected workspace while the script controls are visible.
@@ -142,111 +112,11 @@ export function MobileMore(props: MoreProps) {
   const number = board.groups.indexOf(group) + 1;
   const groupTitle = `分屏 ${number}`;
   const canMove = canEdit && saved;
-  const preferred =
-    pane?.target.kind === "agent" && settings.agentTabCloseAction === "archive"
-      ? "archive"
-      : pane?.target.kind === "terminal" &&
-          settings.terminalTabCloseAction === "kill"
-        ? "kill"
-        : "remove";
-  const intent = pane && closeIntent(pane, "single", preferred);
-  const closeHint =
-    intent === "archive"
-      ? "同时归档 Agent"
-      : intent === "kill"
-        ? "同时结束终端进程"
-        : undefined;
-  const submit = async (req: CloseRequest) => {
-    if (submitting.current || !canEdit) return;
-    submitting.current = true;
-    const { action } = req;
-    setBusy(true);
-    try {
-      if (
-        action.panes.some(
-          (p) => props.draftOf(p) && props.draftOf(p) !== req.dirty.get(p.id),
-        ) ||
-        (!req.running && action.panes.some(props.isRunning)) ||
-        (action.scope === "single" && action.intent !== intent)
-      )
-        throw new Error("标签状态已变化，请重新确认。");
-      await runMobileHostClose(readBoardSnapshot(host.id), action, {
-        archive: (id) => paseo.agents.ref(id).archive(),
-        kill: (id) => paseo.terminals.ref(id).kill(),
-      });
-      if (action.intent === "archive" || action.intent === "kill")
-        void cache.invalidateQueries({ queryKey: directoryKey(host.id) });
+  const close = (scope: MobileClose["scope"]) => {
+    if (!canEdit) return;
+    const action = prepareMobileClose(board, group, pane, scope);
+    if (action.panes.length || action.virtual.length || action.detach)
       props.onCloseTabs(action);
-    } catch (e) {
-      setPage("root");
-      toast.error(e instanceof Error ? e.message : String(e));
-    } finally {
-      submitting.current = false;
-      setBusy(false);
-    }
-  };
-  const ask = (scope: MobileClose["scope"]) => {
-    const action = prepareMobileClose(board, group, pane, scope, preferred);
-    const { panes, virtual, intent } = action;
-    if (!panes.length && !virtual.length && !action.detach) return;
-    const running = panes.some(props.isRunning);
-    const dirty = panes.filter(props.draftOf);
-    const archive = intent === "archive",
-      kill = intent === "kill";
-    const all = scope === "all";
-    const label = action.detach
-      ? "从 Deck 移除工作区"
-      : all
-        ? "关闭所有 Tab"
-        : archive
-          ? "归档并关闭"
-          : kill
-            ? "结束终端并关闭"
-            : intent === "hide"
-              ? "在 Deck 隐藏"
-              : scope === "removeOnly"
-                ? "仅从 Deck 移除"
-                : "关闭当前 Tab";
-    const manual = action.detach
-      ? board.panes.filter((p) => group.tabIds.includes(p.id) && !p.followedBy)
-      : [];
-    const description = [
-      action.detach
-        ? `将解除「${binding?.name}」的绑定，移除 ${panes.length} 个跟随标签${panes.length ? "（" + panes.map(titleOf).join("、") + "）" : ""}，保留 ${manual.length} 个手动标签${manual.length ? "（" + manual.map(titleOf).join("、") + "）" : ""}。原资源会保留。`
-        : all
-          ? `将从整个 Deck 移除 ${panes.length} 个标签，隐藏 ${virtual.length} 个入口。工作区绑定、原会话和终端会保留。`
-          : archive
-            ? `将归档「${item?.title}」并关闭 Tab。正在执行的任务会停止。`
-            : kill
-              ? `将结束「${item?.title}」的终端进程并关闭 Tab。`
-              : `将从 Deck ${intent === "hide" ? "隐藏" : "移除"}「${item?.title}」。原资源会保留。`,
-      running && !archive ? "运行中的 Agent 会继续执行。" : "",
-      dirty.length
-        ? `「${dirty.map(titleOf).join("」「")}」有未保存的修改，继续操作将放弃修改。`
-        : "",
-    ]
-      .filter(Boolean)
-      .join("\n\n");
-    const next: CloseRequest = {
-      action,
-      dirty: new Map(dirty.map((p) => [p.id, props.draftOf(p)])),
-      running,
-      label,
-      description,
-    };
-    if (
-      action.detach ||
-      all ||
-      dirty.length ||
-      shouldConfirmCloseAction(
-        archive ? "archive_agent" : kill ? "kill_terminal" : "remove_agent",
-        running,
-        settings,
-      )
-    ) {
-      setRequest(next);
-      setPage("confirm");
-    } else void submit(next);
   };
   const back = () => setPage("root");
   const divider = (
@@ -442,40 +312,6 @@ export function MobileMore(props: MoreProps) {
         ) : (
           <MobileMessage theme={theme} text="当前工作区没有可用的脚本。" />
         );
-      case "confirm":
-        return (
-          request && (
-            <>
-              <Text
-                style={{
-                  fontSize: 16,
-                  lineHeight: 24,
-                  color: colors.foreground,
-                  padding: 12,
-                }}
-              >
-                {request.description}
-              </Text>
-              <MenuRow
-                theme={theme}
-                testID="mobile-confirm-close"
-                label={busy ? "正在关闭…" : request.label}
-                icon="Trash2"
-                destructive
-                disabled={busy || !canEdit}
-                onPress={() => void submit(request)}
-              />
-              <MenuRow
-                theme={theme}
-                testID="mobile-cancel-close"
-                label="取消"
-                icon="X"
-                disabled={busy}
-                onPress={back}
-              />
-            </>
-          )
-        );
       case "root":
         return (
           <>
@@ -657,26 +493,14 @@ export function MobileMore(props: MoreProps) {
               onPress={() => setPage("settings")}
             />
             {divider}
-            {saved && intent !== "hide" && (
-              <MenuRow
-                theme={theme}
-                label="仅从 Deck 移除"
-                icon="MinusCircle"
-                testID="mobile-remove-card"
-                disabled={!canEdit || busy}
-                onPress={() => ask("removeOnly")}
-              />
-            )}
             {saved && (
               <MenuRow
                 theme={theme}
-                label={intent === "hide" ? "在 Deck 隐藏" : "关闭当前 Tab"}
-                detail={closeHint}
-                destructive={intent === "archive" || intent === "kill"}
+                label={pane?.followedBy ? "在 Deck 隐藏" : "关闭当前 Tab"}
                 icon="X"
                 testID="mobile-close-current"
-                disabled={!canEdit || busy}
-                onPress={() => ask("single")}
+                disabled={!canEdit}
+                onPress={() => close("single")}
               />
             )}
             {binding && (
@@ -685,8 +509,8 @@ export function MobileMore(props: MoreProps) {
                 label="从 Deck 移除工作区"
                 testID="mobile-detach-workspace"
                 icon="Unlink"
-                disabled={!canEdit || busy}
-                onPress={() => ask("detach")}
+                disabled={!canEdit}
+                onPress={() => close("detach")}
               />
             )}
             {!group.binding &&
@@ -709,26 +533,19 @@ export function MobileMore(props: MoreProps) {
               testID="mobile-close-all"
               disabled={
                 !canEdit ||
-                busy ||
                 (!board.panes.length &&
                   !board.groups.some((g) =>
                     g.binding?.entries.some((e) => !e.hidden),
                   ))
               }
-              onPress={() => ask("all")}
+              onPress={() => close("all")}
             />
           </>
         );
     }
   };
   return (
-    <MobileSheet
-      title={titles[page]}
-      onClose={() => {
-        if (!busy) onClose();
-      }}
-      expanded={false}
-    >
+    <MobileSheet title={titles[page]} onClose={onClose} expanded={false}>
       {page !== "root" && (
         <View style={s.pageInset}>
           <MenuRow
@@ -736,7 +553,6 @@ export function MobileMore(props: MoreProps) {
             label="返回更多操作"
             icon="ChevronLeft"
             testID="mobile-more-back"
-            disabled={busy}
             onPress={back}
           />
         </View>

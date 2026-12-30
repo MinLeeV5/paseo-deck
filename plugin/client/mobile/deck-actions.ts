@@ -12,7 +12,6 @@ import {
   selectionFor,
 } from "../../shared/workspace-actions.ts";
 import { closeConfirmedTabs } from "../split-menu.ts";
-import { closeIntent } from "../workspace-close.ts";
 import {
   currentEntry,
   removedTab,
@@ -43,28 +42,24 @@ export function addMobilePanes(
   return addPanesToDestination(board, panes, "current", destination).board;
 }
 
-type CloseScope = "single" | "removeOnly" | "all" | "detach";
+type CloseScope = "single" | "all" | "detach";
 export function prepareMobileClose(
   board: Board,
   group: TabGroup,
   pane: Pane | undefined,
   scope: CloseScope,
-  preferred: Parameters<typeof closeIntent>[2],
 ) {
   const binding = group.binding;
   const detach = scope === "detach";
   const selection = detach
     ? {
         panes: board.panes.filter(
-          (p) => !!binding && p.followedBy === binding.id,
+          (p) => !!binding && group.tabIds.includes(p.id),
         ),
         virtual: [],
       }
     : selectionFor(board, pane?.id ?? "", scope === "all" ? "all" : "single");
-  const intent =
-    pane && !detach && scope !== "all"
-      ? closeIntent(pane, scope, preferred)
-      : "remove";
+  const intent = scope === "single" && pane?.followedBy ? "hide" : "remove";
   return {
     ...selection,
     scope,
@@ -104,8 +99,7 @@ export function sameMobileTab(board: Board, tab: RemovedTab) {
   );
 }
 
-// Guard both the host call and the replayable board edit. A remote retarget
-// can reuse a tab ID, and a locator can turn into a real pane in this split.
+// A replay must not remove a replacement tab or a moved resource.
 export function validateMobileClose(board: Board, req: MobileClose) {
   const stale = new Error("标签或工作区已变化，请重新确认。");
   if (req.scope === "detach") {
@@ -115,8 +109,7 @@ export function validateMobileClose(board: Board, req: MobileClose) {
       !req.detach ||
       g.tabIds.length !== req.detach.tabIds.length ||
       !g.tabIds.every((id) => req.detach!.tabIds.includes(id)) ||
-      board.panes.filter((p) => p.followedBy === req.detach!.bindingId)
-        .length !== req.panes.length
+      g.tabIds.length !== req.panes.length
     )
       throw stale;
   } else if (req.scope !== "all" && req.panes.length !== 1) throw stale;
@@ -133,31 +126,6 @@ export function validateMobileClose(board: Board, req: MobileClose) {
       throw stale;
   }
 }
-export async function runMobileHostClose(
-  board: Board,
-  req: MobileClose,
-  effects: {
-    archive(id: string): Promise<unknown>;
-    kill(id: string): Promise<unknown>;
-  },
-) {
-  validateMobileClose(board, req);
-  if (req.scope !== "single") return;
-  const [pane] = req.panes;
-  if (
-    req.intent === "archive" &&
-    pane.target.kind === "agent" &&
-    closeIntent(pane, "single", "archive") === "archive"
-  )
-    await effects.archive(pane.target.agentId);
-  if (
-    req.intent === "kill" &&
-    pane.target.kind === "terminal" &&
-    closeIntent(pane, "single", "kill") === "kill"
-  )
-    await effects.kill(pane.target.terminalId);
-}
-
 export function applyMobileClose(
   board: Board,
   req: MobileClose,
@@ -170,11 +138,7 @@ export function applyMobileClose(
       board,
       req.panes.map((p) => p.id),
     );
-  return closeSelection(
-    board,
-    req,
-    req.scope === "removeOnly" || (req.scope !== "all" && keep),
-  );
+  return closeSelection(board, req, req.scope !== "all" && keep);
 }
 
 export function pickerDirectory(directory?: Directory, workspaceId?: string) {

@@ -58,15 +58,19 @@ test("bulk only affects the confirmed items, does not detach or resurrect", () =
   const closed = reconcileWorkspace(hidden, stamp, { ...join, entries: [] });
   assert.equal(reconcileWorkspace(closed, stamp, join).panes.length, 4);
 });
-test("unbind retains manual tabs and removes followers, last group stays usable", () => {
-  const moved = moveTab(b, "a", "right");
-  const next = detachWorkspace(moved, stamp.bindingId);
-  assert.deepEqual(
-    next.panes.map((p) => p.id),
-    ["a"],
-  );
-  assert.equal(next.groups[0].binding, undefined);
+test("removing a binding closes its manual and followed tabs but leaves external tabs alone", () => {
+  const mixed = addPane(b, pane("manual"), { groupId: "right" });
+  const next = detachWorkspace(mixed, stamp.bindingId);
+  assert.deepEqual(next.panes, [pane("a")]);
+  assert.equal(next.groups.length, 1);
+  assert.deepEqual(next.groups[0], b.groups[0]);
   boardSchema.parse(next);
+  const moved = moveTab(b, "a", "right");
+  const last = detachWorkspace(moved, stamp.bindingId);
+  assert.equal(last.panes.length, 0);
+  assert.equal(last.groups.length, 1);
+  assert.equal(last.groups[0].binding, undefined);
+  boardSchema.parse(last);
   const all = closeBoardTabs(b, ["a", "b", "c", "d"]);
   assert.equal(all.groups[0].binding.id, stamp.bindingId);
   boardSchema.parse(all);

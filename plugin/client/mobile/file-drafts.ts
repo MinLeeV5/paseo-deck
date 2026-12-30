@@ -62,16 +62,3 @@ export function afterSave(
     ? undefined
     : { ...current, original: saved };
 }
-
-export function discardConfirmed(
-  current: FileDrafts,
-  confirmed: FileDrafts,
-  cards: MobileCard[],
-) {
-  const remaining = { ...current };
-  for (const card of cards) {
-    const key = localCardKey(card);
-    if (current[key]?.draft === confirmed[key]?.draft) delete remaining[key];
-  }
-  return remaining;
-}

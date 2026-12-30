@@ -20,7 +20,7 @@ Open Paseo Deck from the sidebar or Command Center and use a split's `＋` to se
 - **Subagents in the current split**: Open managed and provider subagents as Tabs beside their parent, including children in another workspace on the same host. A child already open in another split moves into the current split.
 - **Agent status at a glance**: Tabs show running, unread, input or approval requests, and failures using Paseo's native indicators and read behavior. The sidebar entry keeps live counts for each state and hides zero counts.
 
-By default, closing a Tab removes its view without terminating its Agent or terminal; unsaved content is checked before a batch closes. In **Deck settings** (synced across devices connected to the same Paseo host, with an optional per-device local layout toggle), you can choose whether closing a single Agent or terminal Tab removes it from Deck, archives the Agent, or closes the terminal, along with confirmation rules. Right-clicking a terminal Tab or terminal row in the add panel can also close the terminal directly, and context menus retain the complementary action. The add panel also supports **Auto / Current split / New split** destinations and a one-click button to add all running Agents not yet in Deck.
+Closing a Tab or split immediately removes its Deck view. Removing a bound workspace clears all Tabs in that split, including manual Tabs. The original workspace, Agents and terminals remain open. **Deck settings** controls confirmation for explicit archive and terminate actions. The add panel supports **Auto / Current split / New split** destinations and a button to add all running Agents still missing from Deck.
 
 ![Creating a worktree from a selected base branch](assets/workspace-creation.png)
 
@@ -54,7 +54,7 @@ The overview follows desktop split and Tab order. Tap the Deck title to locate a
 
 From the overview or a split, tap **＋ → Agent → 新建 Agent**. Choose a destination split, an existing workspace, and a model. The name is optional. Tap **创建并打开** to add the new Agent to that split and open the conversation in Deck. No prompt is sent until you send the first message.
 
-Use **⋯** at the top right to reorder or split Tabs, change layouts, manage workspace scripts, open external links, and edit Deck settings. From the overview, tap the menu title to switch splits. Mobile Web can use host-provided plugin buttons. Native clients can open the original workspace from the plugin menu. Closing one Tab may archive the Agent or stop the terminal according to your settings. Closing all Tabs asks for confirmation and keeps the original conversations and terminals.
+Use **⋯** at the top right to reorder or split Tabs, change layouts, manage workspace scripts, open external links, and edit Deck settings. From the overview, tap the menu title to switch splits. Mobile Web can use host-provided plugin buttons. Native clients can open the original workspace from the plugin menu. Closing one or all Tabs immediately removes the corresponding Deck views and keeps conversations and terminals running.
 
 Search across Deck or filter by split, project, and type. Switch to pending or running Agents within that selection. Tap **逐个处理** to review pending conversations in turn. You decide each permission request in the conversation.
 
