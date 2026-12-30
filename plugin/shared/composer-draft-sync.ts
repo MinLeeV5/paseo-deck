@@ -6,6 +6,7 @@ export interface ComposerTextSource {
 export interface ComposerTextReplacement {
   kind: "initial" | "hydrated" | "replace";
   key: string;
+  documentKey?: string;
   text: string;
 }
 
@@ -51,6 +52,7 @@ export class ComposerDraftSync {
       if (text !== this.editorText) {
         this.editorText = text;
         this.replacement = {
+          ...native,
           kind: "replace",
           key: `${native.key}:deck-sync:${++this.revision}`,
           text,

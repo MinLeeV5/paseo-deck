@@ -77,6 +77,7 @@ import {
   type TabDropTarget,
 } from "./web";
 import { PaneFrame, TabStrip, type Rect } from "./pane-frame";
+import { manyVisibleAgents } from "./agent-performance";
 import {
   changeLayout,
   closeConfirmedTabs,
@@ -304,6 +305,7 @@ function HostBoard({
       ? groupFocus
       : null;
   const barHeight = layout.compact ? 36 : 32;
+  const reduceAnimation = manyVisibleAgents(board, visibleGroup);
   useEffect(() => () => cancelFrame.current?.(), []);
   useEffect(() => {
     if (!routeActive) setPicker(null);
@@ -2378,6 +2380,11 @@ function HostBoard({
               theme={theme}
               visible={visible}
               focused={groupFocus === group.id && visible}
+              reduceAnimation={
+                reduceAnimation &&
+                groupFocus !== group.id &&
+                pane.target.kind === "agent"
+              }
               onFocus={focusTab}
               onClose={closeTab}
               onImport={importFromPane}

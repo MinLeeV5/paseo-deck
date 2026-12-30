@@ -81,7 +81,7 @@ export function useDirectory(
     const apply = (workspace: PaseoWorkspace) => {
       latestWorkspaces.current.set(workspace.id, workspace);
       cache.setQueryData<Directory>(directoryKey(hostId), (current) => {
-        if (!current) return current;
+        if (!current) return;
         const old = current.workspaces.find(
           (value) => value.id === workspace.id,
         );
@@ -104,7 +104,8 @@ export function useDirectory(
           old.archivingAt === workspace.archivingAt &&
           JSON.stringify(old.scripts) === JSON.stringify(workspace.scripts)
         )
-          return current;
+          // Returning the existing value still publishes a React Query write.
+          return;
         return {
           ...current,
           workspaces: old
@@ -193,12 +194,11 @@ export function useDirectory(
       cache.setQueryData<Directory>(
         ["split-directory-v2", hostId],
         (current) => {
-          if (!current) return current;
+          if (!current) return;
           const previous = current.agents.find((item) => item.id === agent.id);
           // Streaming metadata does not rebuild every Tab. Only visible directory
           // fields and lifecycle changes need to update this lightweight cache.
-          if (previous && sameAgentDirectoryEntry(previous, agent))
-            return current;
+          if (previous && sameAgentDirectoryEntry(previous, agent)) return;
           return {
             ...current,
             agents: previous
