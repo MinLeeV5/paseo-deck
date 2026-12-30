@@ -73,7 +73,7 @@ function pane(
 }
 function board() {
   return {
-    version: 2,
+    version: 3,
     direction: "row",
     ratio: 0.5,
     panes: [pane("left"), pane("parent")],
@@ -144,7 +144,7 @@ test("a closed source tab cannot open a child in an unrelated split", () => {
 
 test("adjacent_split opens a subagent beside the parent without pulling existing adjacent tabs back", () => {
   const single = {
-    version: 2,
+    version: 3,
     direction: "row",
     ratio: 0.5,
     panes: [pane("parent")],

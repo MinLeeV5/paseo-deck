@@ -52,7 +52,7 @@ function pane(id, workspaceId = "a", target = { kind: "agent", agentId: id }) {
   };
 }
 const board = {
-  version: 2,
+  version: 3,
   direction: "row",
   ratio: 0.5,
   panes: [

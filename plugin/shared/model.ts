@@ -1,3 +1,4 @@
+import { workspaceSchema, validBindings } from "./workspace-schema.ts";
 import { z } from "zod";
 import { legacyPreviewPath } from "./file-preview.ts";
 import { mobilePageUrl } from "./mobile-deck.ts";
@@ -67,6 +68,7 @@ const storedPane = z.object({
   workspaceName: z.string(),
   title: z.string(),
   target: targetSchema,
+  followedBy: z.string().min(1).optional(),
   state: z.json().optional(),
   deviceId: z.string().min(1).optional(),
   sharedUrl: webUrl.optional(),
@@ -82,7 +84,11 @@ export const paneSchema = storedPane.transform(
     return { ...rest, target: { kind: "file", path, preview: true } };
   },
 );
+export const bindingSchema = workspaceSchema(targetSchema);
+export type WorkspaceBinding = z.infer<typeof bindingSchema>;
+export type SourceEntry = WorkspaceBinding["entries"][number];
 export const groupSchema = z.object({
+  binding: bindingSchema.optional(),
   id: z.string().min(1),
   tabIds: z.array(z.string().min(1)),
   activeTabId: z.string().nullable(),
@@ -104,7 +110,7 @@ export const legacyBoardSchema = z.object({
 });
 export const boardSchema = z
   .object({
-    version: z.literal(2),
+    version: z.literal(3),
     ...layoutShape,
     groups: z.array(groupSchema).min(1).max(MAX_SPLITS),
   })
@@ -113,6 +119,7 @@ export const boardSchema = z
     const assigned = board.groups.flatMap((group) => group.tabIds);
     const leaves = board.splitTree ? splitGroupIds(board.splitTree) : null;
     if (
+      !validBindings(board) ||
       ids.size !== board.panes.length ||
       new Set(assigned).size !== assigned.length ||
       assigned.length !== ids.size ||
@@ -181,7 +188,7 @@ export function groupInspector(
     : null;
 }
 export const emptyBoard: Board = {
-  version: 2,
+  version: 3,
   panes: [],
   groups: [{ id: "group-main", tabIds: [], activeTabId: null }],
   direction: "row",
@@ -191,11 +198,26 @@ export const emptyBoard: Board = {
 export function restoreBoard(value: unknown): Board | null {
   const current = boardSchema.safeParse(value);
   if (current.success) return current.data;
+  if (
+    value &&
+    typeof value === "object" &&
+    "version" in value &&
+    value.version === 2
+  ) {
+    const upgraded = boardSchema.safeParse({ ...value, version: 3 });
+    if (
+      !upgraded.success ||
+      upgraded.data.panes.some((p) => p.followedBy) ||
+      upgraded.data.groups.some((g) => g.binding)
+    )
+      return null;
+    return upgraded.data;
+  }
   const legacy = legacyBoardSchema.safeParse(value);
   if (!legacy.success) return null;
-  return {
+  const migrated = boardSchema.safeParse({
     ...legacy.data,
-    version: 2,
+    version: 3,
     groups: legacy.data.panes.length
       ? legacy.data.panes.map((pane) => ({
           id: `group:${pane.id}`,
@@ -203,12 +225,28 @@ export function restoreBoard(value: unknown): Board | null {
           activeTabId: pane.id,
         }))
       : emptyBoard.groups,
-  };
+  });
+  return migrated.success ? migrated.data : null;
 }
 export function resourceKey(
   pane: Pick<Pane, "serverId" | "workspaceId" | "target">,
 ): string {
   return `${pane.serverId}:${pane.workspaceId}:${JSON.stringify(pane.target)}`;
+}
+export function workspaceResourceKey(
+  pane: Pick<Pane, "serverId" | "workspaceId" | "target" | "deviceId">,
+  deviceId: string,
+) {
+  const parsed = targetSchema.parse(pane.target);
+  const target =
+    parsed.kind === "draft"
+      ? { kind: "draft" as const, draftId: parsed.draftId }
+      : parsed;
+  const owner =
+    target.kind === "draft" || target.kind === "browser"
+      ? (pane.deviceId ?? deviceId)
+      : null;
+  return JSON.stringify([owner, pane.serverId, pane.workspaceId, target]);
 }
 export function activateTab(board: Board, tabId: string): Board {
   const group = board.groups.find((group) => group.tabIds.includes(tabId));
