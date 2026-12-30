@@ -6,6 +6,7 @@ import {
   moveTab,
   reconcileBoardLayout,
   resourceKey,
+  workspaceResourceKey,
   type Board,
   type DeckDestination,
   type Pane,
@@ -418,7 +419,12 @@ export type ResolvedDeckDestination =
 
 export function resolveDeckDestination(
   board: Board,
-  candidate: { serverId: string; workspaceId: string; target?: Target },
+  candidate: {
+    serverId: string;
+    workspaceId: string;
+    target?: Target;
+    deviceId?: string;
+  },
   destination: DeckDestination,
   focusedGroupId?: string,
   bindingId?: string,
@@ -434,12 +440,14 @@ export function resolveDeckDestination(
   )
     throw new Error("目标工作区已变化，请重新选择。");
   if (candidate.target) {
-    const key = resourceKey({
-      serverId: candidate.serverId,
-      workspaceId: candidate.workspaceId,
-      target: candidate.target,
-    });
-    const duplicate = board.panes.find((item) => resourceKey(item) === key);
+    const device = candidate.deviceId ?? "";
+    const key = workspaceResourceKey(
+      { ...candidate, target: candidate.target },
+      device,
+    );
+    const duplicate = board.panes.find(
+      (item) => workspaceResourceKey(item, device) === key,
+    );
     if (duplicate) {
       const existingGroup = board.groups.find((group) =>
         group.tabIds.includes(duplicate.id),

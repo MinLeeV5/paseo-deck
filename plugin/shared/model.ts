@@ -263,7 +263,9 @@ export function addPane(
   pane: Pane,
   destination?: { groupId: string; newGroupId?: string; background?: boolean },
 ): Board {
-  const requested = board.groups.find((g) => g.id === destination?.groupId);
+  const requested = board.groups.find(
+    (g) => g.id === (destination?.groupId ?? board.groups[0].id),
+  );
   if (
     !destination?.newGroupId &&
     requested?.binding &&
@@ -271,7 +273,9 @@ export function addPane(
   )
     throw new Error("只能添加此工作区的资源。");
   const duplicate = board.panes.find(
-    (item) => resourceKey(item) === resourceKey(pane),
+    (item) =>
+      workspaceResourceKey(item, pane.deviceId ?? "") ===
+      workspaceResourceKey(pane, pane.deviceId ?? ""),
   );
   if (duplicate)
     return destination?.background ? board : activateTab(board, duplicate.id);
@@ -299,6 +303,28 @@ export function addPane(
           group.id === groupId
             ? {
                 ...group,
+                ...(group.binding
+                  ? {
+                      binding: {
+                        ...group.binding,
+                        entries: group.binding.entries.map((e) =>
+                          e.hidden &&
+                          e.target &&
+                          workspaceResourceKey(
+                            {
+                              ...pane,
+                              target: e.target,
+                              deviceId: group.binding!.deviceId,
+                            },
+                            "",
+                          ) ===
+                            workspaceResourceKey(pane, group.binding!.deviceId)
+                            ? { ...e, paneId: pane.id, hidden: false }
+                            : e,
+                        ),
+                      },
+                    }
+                  : {}),
                 tabIds: [...group.tabIds, pane.id],
                 activeTabId: destination?.background
                   ? (group.activeTabId ?? pane.id)
@@ -397,6 +423,8 @@ export function removeWorkspaceTabs(
       )
       .map((pane) => pane.id),
   );
+  if (board.panes.length && !board.panes.some((p) => p.serverId === serverId))
+    return board;
   const bound = board.groups.find(
     (g) => g.binding?.workspaceId === workspaceId,
   );

@@ -14,7 +14,7 @@ export function selectionFor(
   scope: RelatedTabs | "all" | "single",
 ) {
   const panes: Pane[] = [];
-  const virtual: { bindingId: string; entryId: string }[] = [];
+  const virtual: { bindingId: string; entryId: string; paneId?: string }[] = [];
   for (const g of board.groups) {
     if (scope !== "all" && !g.tabIds.includes(id)) continue;
     const items = workspaceStrip(board, g);
@@ -31,7 +31,11 @@ export function selectionFor(
         const pane = board.panes.find((p) => p.id === it.id);
         if (pane) panes.push(pane);
       } else if (g.binding)
-        virtual.push({ bindingId: g.binding.id, entryId: it.entry.id });
+        virtual.push({
+          bindingId: g.binding.id,
+          entryId: it.entry.id,
+          paneId: it.entry.paneId,
+        });
     });
   }
   return { panes, virtual };
@@ -42,8 +46,19 @@ export function closeSelection(
   keep = false,
 ) {
   let next = board;
-  for (const it of selection.virtual)
-    next = hideEntry(next, it.bindingId, it.entryId);
+  for (const it of selection.virtual) {
+    const group = next.groups.find((g) => g.binding?.id === it.bindingId);
+    if (
+      group &&
+      workspaceStrip(next, group).some(
+        (row) =>
+          row.kind !== "tab" &&
+          row.entry.id === it.entryId &&
+          row.entry.paneId === it.paneId,
+      )
+    )
+      next = hideEntry(next, it.bindingId, it.entryId);
+  }
   const ids = selection.panes
     .filter((p) =>
       next.panes.some(

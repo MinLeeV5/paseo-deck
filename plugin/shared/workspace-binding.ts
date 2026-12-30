@@ -136,7 +136,12 @@ export function bindWorkspace(board: Board, input: WorkspaceJoin): Board {
       reason: it.reason,
     };
   });
-  const active = entries.find((e) => e.id === input.focusedEntry)?.paneId;
+  const focus = input.entries.find((e) => e.id === input.focusedEntry);
+  const active = entries.find(
+    (e) =>
+      e.id === input.focusedEntry ||
+      focus?.sourceIds.some((id) => e.sourceIds.includes(id)),
+  )?.paneId;
   const next: TabGroup = {
     id: p.groupId,
     tabIds,

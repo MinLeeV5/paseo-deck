@@ -71,3 +71,24 @@ test("unbind retains manual tabs and removes followers, last group stays usable"
   assert.equal(all.groups[0].binding.id, stamp.bindingId);
   boardSchema.parse(all);
 });
+test("a virtual entry moved in during confirmation is not part of the original selection", () => {
+  const selected = selectionFor(b, "b", "before");
+  const moved = moveTab(b, "a", "right");
+  assert.ok(closeSelection(moved, selected).panes.some((p) => p.id === "a"));
+});
+test("a source merging into a hidden resource preserves its opened period", () => {
+  const hidden = closeBoardTabs(b, ["b"]);
+  const result = reconcileWorkspace(hidden, stamp, {
+    ...join,
+    entries: [{ ...entries("b")[0], sourceIds: ["source-a", "source-b"] }],
+  });
+  assert.equal(result.groups.at(-1).binding.entries[0].hidden, true);
+});
+test("selecting a hidden target manually restores its reference", () => {
+  const hidden = closeBoardTabs(b, ["b"]);
+  const result = addPane(hidden, pane("b"), { groupId: "right" });
+  const e = result.groups.at(-1).binding.entries[1];
+  assert.equal(e.hidden, false);
+  assert.equal(e.paneId, "b");
+  boardSchema.parse(result);
+});

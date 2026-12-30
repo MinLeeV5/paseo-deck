@@ -36,21 +36,27 @@ export function reconcileWorkspace(
   const added: string[] = [];
   for (const item of uniqueItems(snapshot.entries, b.deviceId)) {
     const p = item.pane;
-    const previous = b.entries.find((e) =>
+    const candidates = b.entries.filter((e) =>
       e.sourceIds.some((id) => item.sourceIds.includes(id)),
     );
-    const oldPane = previous?.paneId ? panes.get(previous.paneId) : undefined;
-    const same =
-      previous &&
-      (p
-        ? previous.target
-          ? key({ ...p, target: previous.target }) === key(p)
-          : oldPane
-            ? key(oldPane) === key(p)
-            : previous.reason === "device" && previous.id === item.id
-        : previous.reason === item.reason);
-    const old = same ? previous : undefined;
+    const old = candidates.find((e) => {
+      if (!p) return !e.target && e.reason === item.reason;
+      if (e.target) return key({ ...p, target: e.target }) === key(p);
+      const other = e.paneId ? panes.get(e.paneId) : undefined;
+      return other
+        ? key(other) === key(p)
+        : e.reason === "device" && e.id === item.id;
+    });
+    const draft = candidates
+      .map((e) => (e.paneId ? panes.get(e.paneId) : undefined))
+      .find((p) => p?.target.kind === "draft");
+    const oldPane = draft;
     let match = p ? byKey.get(key(p)) : undefined;
+    if (match && draft && !draft.followedBy && p?.target.kind === "agent") {
+      panes.delete(draft.id);
+      match = { ...match, followedBy: undefined };
+      panes.set(match.id, match);
+    }
     if (
       !match &&
       p &&
@@ -119,13 +125,43 @@ export function reconcileWorkspace(
   if (
     board.panes.length === panes.size &&
     board.panes.every((p) => panes.get(p.id) === p) &&
-    JSON.stringify(next) === JSON.stringify(group)
+    next.binding.name === b.name &&
+    next.activeTabId === group.activeTabId &&
+    JSON.stringify(next.tabIds) === JSON.stringify(group.tabIds) &&
+    entries.length === b.entries.length &&
+    entries.every((e, i) => {
+      const prev = b.entries[i];
+      return (
+        e.id === prev.id &&
+        e.hidden === prev.hidden &&
+        e.paneId === prev.paneId &&
+        e.beforeId === prev.beforeId &&
+        JSON.stringify(e.sourceIds) === JSON.stringify(prev.sourceIds) &&
+        (((e.target?.kind === "browser" || e.target?.kind === "draft") &&
+          prev.reason === "device") ||
+          (e.reason === prev.reason &&
+            JSON.stringify(e.target) === JSON.stringify(prev.target)))
+      );
+    })
   )
     return board;
   return {
     ...board,
     panes: [...panes.values()],
-    groups: board.groups.map((g) => (g === group ? next : g)),
+    groups: board.groups.map((g) => {
+      if (g === group) return next;
+      const ids = g.tabIds.filter((id) => panes.has(id));
+      return ids.length === g.tabIds.length
+        ? g
+        : {
+            ...g,
+            tabIds: ids,
+            activeTabId:
+              g.activeTabId && panes.has(g.activeTabId)
+                ? g.activeTabId
+                : (ids[0] ?? null),
+          };
+    }),
   };
 }
 
@@ -147,7 +183,15 @@ export function retargetWorkspacePane(
   return {
     ...board,
     panes: board.panes.flatMap((p) =>
-      p !== original ? [p] : duplicate ? [] : [next],
+      p === duplicate &&
+      original.target.kind === "draft" &&
+      !original.followedBy
+        ? [{ ...p, followedBy: undefined }]
+        : p !== original
+          ? [p]
+          : duplicate
+            ? []
+            : [next],
     ),
     groups: board.groups.map((g) => {
       const tabIds = duplicate ? g.tabIds.filter((t) => t !== id) : g.tabIds;
