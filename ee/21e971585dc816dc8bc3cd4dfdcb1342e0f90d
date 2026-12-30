@@ -1,0 +1,55 @@
+plugin/client/directory.ts
+  638fd6c830ce9577 84,107-108,197,201
+tools/agent-performance.test.mjs
+  638fd6c830ce9577 1-128
+plugin/client/composer-draft-sync.tsx
+  638fd6c830ce9577 29,35,38-40,47,65-76
+plugin/shared/composer-draft-sync.ts
+  638fd6c830ce9577 9,55
+artifacts/performance-agent-stream-paste.json
+  638fd6c830ce9577 1-625
+plugin/client/pane-frame.tsx
+  638fd6c830ce9577 26,655,672,786-794
+plugin/client/agent-performance.ts
+  638fd6c830ce9577 1-91
+tools/composer-draft-sync.test.mjs
+  638fd6c830ce9577 100-115
+plugin/client/web.ts
+  638fd6c830ce9577 4,134,160-161,293-310,317-320,654-656,667,1587-1589
+tools/bridge.test.mjs
+  638fd6c830ce9577 79-94
+PERFORMANCE.md
+  638fd6c830ce9577 3-16
+plugin/client/board.tsx
+  638fd6c830ce9577 80,308,2383-2387
+plugin/shared/bridge.ts
+  638fd6c830ce9577 81-84,96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "ee21e971585dc816dc8bc3cd4dfdcb1342e0f90d",
+  "prompts": {
+    "638fd6c830ce9577": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c628-6513-7b20-9c43-bbdddb59a749",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 1036,
+      "total_deletions": 88,
+      "accepted_lines": 972,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/2178cd128203165146f9a83badcd484937df27f27f58d51d619864e6d58bcd8a",
+      "token_usage": {
+        "input_tokens": 280012,
+        "output_tokens": 45456,
+        "cache_read_tokens": 28784930,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
