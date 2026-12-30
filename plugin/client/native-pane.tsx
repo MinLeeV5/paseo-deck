@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { Pressable, Text, View } from "react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -15,7 +16,8 @@ import { usePaseo, type PluginScreenProps } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import type { Pane, Target } from "../shared/model";
 import { isPreviewablePath, previewRelativePath } from "../shared/file-preview";
-import { FilePreview } from "./file-preview";
+import { canEmbedFilePreview, FilePreview } from "./file-preview";
+import { agentHtmlPath, onAgentHtmlLink } from "./agent-html-links";
 import { shortcutDigit, type ShortcutEvent } from "../shared/shortcuts";
 import {
   createNativeWorkspaceRef,
@@ -262,6 +264,7 @@ class PaneErrorBoundary extends Component<
   }
 }
 type NativePaneProps = {
+  frame?: RefObject<View | null>;
   tabId: string;
   bridge: NativeBridge;
   pane: Pane;
@@ -310,6 +313,7 @@ export const NativePane = memo(function NativePane(props: NativePaneProps) {
   );
 });
 function NativePaneContent({
+  frame,
   tabId,
   bridge,
   pane,
@@ -444,6 +448,29 @@ function NativePaneContent({
     },
     [bridge, pane.target.kind, workspaceRoot, onOpen, onOpenSide],
   );
+  useEffect(() => {
+    if (!active || !agentId || !frame || !canEmbedFilePreview(bridge)) return;
+    return onAgentHtmlLink(
+      frame.current,
+      (href) =>
+        agentHtmlPath(
+          href,
+          pane.serverId,
+          workspaceRoot,
+          paseo.agents.ref(agentId).current()?.cwd,
+        ),
+      (path) => openFile({ path }),
+    );
+  }, [
+    active,
+    agentId,
+    bridge,
+    frame,
+    pane.serverId,
+    workspaceRoot,
+    paseo,
+    openFile,
+  ]);
   const input = useMemo<NativePaneInput>(
     () => ({
       tab: {
