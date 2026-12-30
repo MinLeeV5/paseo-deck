@@ -14,9 +14,19 @@ const cliArgs = ["daemon", "status", "--json"];
 const daemonHome = process.env.PASEO_DECK_HOME;
 if (daemonHome) cliArgs.push("--home", daemonHome);
 const status = JSON.parse(execFileSync(cli, cliArgs, { encoding: "utf8" }));
-const credential = (
-  await readFile(join(status.home, "local-credential"), "utf8")
-).trim();
+// Newer local daemons publish an owner socket instead of a credential file.
+// Only use the socket selected by the CLI, never forward a secret to it.
+const ownerSocket =
+  !process.env.PASEO_DECK_UPSTREAM &&
+  status.localDaemon === "running" &&
+  typeof status.ownerEndpoint === "string" &&
+  status.ownerEndpoint.startsWith("/") &&
+  status.ownerEndpoint.endsWith(".sock")
+    ? status.ownerEndpoint
+    : undefined;
+const credential = ownerSocket
+  ? ""
+  : (await readFile(join(status.home, "local-credential"), "utf8")).trim();
 const port = Number(process.env.PASEO_DECK_DEMO_PORT ?? 4178);
 const origin = `http://localhost:${port}`;
 const appDist =
@@ -107,9 +117,10 @@ server.on("upgrade", (request, socket, head) => {
   }
   wss.handleUpgrade(request, socket, head, (client) => {
     const headers = {};
-    const endpoint =
-      process.env.PASEO_DECK_UPSTREAM ??
-      `ws://${status.listen ?? "127.0.0.1:6767"}/ws`;
+    const endpoint = ownerSocket
+      ? `ws+unix://${ownerSocket}:/ws`
+      : (process.env.PASEO_DECK_UPSTREAM ??
+        `ws://${status.listen ?? "127.0.0.1:6767"}/ws`);
     const upstream = new WebSocket(endpoint, { headers });
     const queued = [];
     client.on("message", (data, binary) => {
