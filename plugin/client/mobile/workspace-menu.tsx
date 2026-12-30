@@ -180,7 +180,9 @@ export function WorkspaceScripts({
 type ExternalProps = {
   theme: MobileTheme;
   workspace?: PaseoWorkspace;
-  item: HomeItem;
+  item?: HomeItem;
+  workspaceId: string;
+  serverId: string;
 };
 
 export function ExternalTargets({
@@ -198,18 +200,20 @@ export function ExternalTargets({
 
 function WebTargets({
   bridge,
+  workspaceId,
+  serverId,
   item,
   workspace,
   theme,
 }: ExternalProps & { bridge: NativeBridge; workspace: PaseoWorkspace }) {
-  const { target, serverId } = item.pane;
+  const target = item?.pane.target;
   const { targets, preferredId, open, pending } = useWorkspaceOpenTargets(
     bridge,
     {
       serverId,
       cwd: workspace.workspaceDirectory ?? workspace.projectRootPath,
       projectId: workspace.projectId,
-      activeFile: target.kind === "file" ? target : null,
+      activeFile: target?.kind === "file" ? target : null,
     },
   );
   return (
@@ -226,7 +230,7 @@ function WebTargets({
         />
       ))}
       <DeviceTargets
-        {...{ item, workspace, theme }}
+        {...{ item, workspace, theme, workspaceId, serverId }}
         hasTargets={targets.length > 0}
       />
     </>
@@ -235,13 +239,14 @@ function WebTargets({
 
 function DeviceTargets({
   theme,
+  workspaceId,
   workspace,
   item,
   hasTargets,
 }: ExternalProps & { hasTargets?: boolean }) {
   const toast = useToast();
 
-  const target = item.card?.target;
+  const target = item?.card?.target;
   const file = target?.kind === "file" ? target.path : undefined;
   const previewable = !!file && isPreviewablePath(file);
   const open = async (url?: string) => {
@@ -271,7 +276,7 @@ function DeviceTargets({
     <>
       {previewable && (
         <OpenFileInBrowser
-          workspaceId={item.pane.workspaceId}
+          workspaceId={workspaceId}
           path={file}
           theme={theme}
         />
@@ -317,10 +322,12 @@ export function WorkspacePlugins({
   host,
   theme,
   item,
+  workspaceId,
   close,
 }: Pick<PluginHostProps, "theme" | "host"> & {
   bridge: NativeBridge;
-  item: HomeItem;
+  item?: HomeItem;
+  workspaceId: string;
   close(): void;
 }) {
   const store = bridge.pluginButtonStore;
@@ -337,9 +344,9 @@ export function WorkspacePlugins({
       e.installation.serverId === host.id &&
       e.placement === "header" &&
       e.button.visible &&
-      e.context.workspaceId === item.pane.workspaceId &&
+      e.context.workspaceId === workspaceId &&
       (!e.context.agentId ||
-        (item.pane.target.kind === "agent" &&
+        (item?.pane.target.kind === "agent" &&
           item.pane.target.agentId === e.context.agentId)),
   );
   const toast = useToast();

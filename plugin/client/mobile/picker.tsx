@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
-  mobileCardKey,
   mobileDirectoryRpc,
   mobilePageUrl,
   type MobileCard,
@@ -15,6 +14,7 @@ import { type Directory, workspaceLabel } from "../directory";
 import type { PaseoWorkspace } from "../paseo-types";
 import {
   activeWorkspaces,
+  localCardKey,
   cardDetails,
   cardForWorkspace,
   projectIdentity,
@@ -22,6 +22,7 @@ import {
   workspaceTabAgents,
   workspaceTabIdentity,
 } from "./data";
+import { pickerDirectory } from "./deck-actions";
 import { MobileAgentCreator } from "./agent-creator";
 import { MobileResourceIcon } from "./resource-icon";
 import {
@@ -132,7 +133,8 @@ function ChoiceRow({
 export function MobilePicker({
   hostId,
   theme,
-  directory,
+  directory: allResources,
+  lockedWorkspaceId,
   directoryError,
   cards,
   initialKind,
@@ -149,6 +151,7 @@ export function MobilePicker({
   hostId: string;
   theme: MobileTheme;
   directory: Directory | undefined;
+  lockedWorkspaceId?: string;
   directoryError: string | null;
   cards: readonly MobileCard[];
   initialKind: MobileKind;
@@ -163,11 +166,17 @@ export function MobilePicker({
   defaultAgentId?: string;
 }) {
   const { colors } = theme;
+  const directory = useMemo(
+    () => pickerDirectory(allResources, lockedWorkspaceId),
+    [allResources, lockedWorkspaceId],
+  );
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [kind, setKind] = useState(initialKind);
   const [query, setQuery] = useState("");
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(
+    lockedWorkspaceId ?? null,
+  );
   const [choosingWorkspace, setChoosingWorkspace] = useState(false);
   const [folder, setFolder] = useState(".");
   const [address, setAddress] = useState("");
@@ -189,7 +198,8 @@ export function MobilePicker({
     />
   );
   const selectedCards = Object.values(selected);
-  const saved = useMemo(() => new Set(cards.map(mobileCardKey)), [cards]);
+  const saved = useMemo(() => new Set(cards.map(localCardKey)), [cards]);
+  const disabledChoice = (key: string) => !lockedWorkspaceId && saved.has(key);
   const pendingRunningCards = useMemo(() => {
     const active = activeWorkspaces(directory);
     const workspaceById = new Map(active.map((entry) => [entry.id, entry]));
@@ -207,7 +217,7 @@ export function MobilePicker({
         { kind: "agent", agentId: agent.id },
         agent.title?.trim() || "Agent",
       );
-      return saved.has(mobileCardKey(card)) ? [] : [card];
+      return saved.has(localCardKey(card)) ? [] : [card];
     });
   }, [directory, saved]);
   const fileDirectory = useQuery({
@@ -279,8 +289,8 @@ export function MobilePicker({
   }, [kind, directory]);
 
   function choose(card: MobileCard) {
-    const key = mobileCardKey(card);
-    if (saved.has(key)) return;
+    const key = localCardKey(card);
+    if (disabledChoice(key)) return;
     setSelected((previous) => {
       const next = { ...previous };
       if (next[key]) delete next[key];
@@ -289,11 +299,11 @@ export function MobilePicker({
     });
   }
   const renderChoice = ({ card, detail }: Choice) => {
-    const key = mobileCardKey(card);
+    const key = localCardKey(card);
     return (
       <ChoiceRow
         key={key}
-        testID={`mobile-pick-${card.target.kind}${saved.has(key) ? "-added" : ""}`}
+        testID={`mobile-pick-${card.target.kind}${disabledChoice(key) ? "-added" : ""}`}
         theme={theme}
         label={card.title}
         leading={
@@ -304,9 +314,13 @@ export function MobilePicker({
             size={28}
           />
         }
-        detail={detail}
-        selected={!!selected[key] || saved.has(key)}
-        added={saved.has(key)}
+        detail={
+          lockedWorkspaceId && saved.has(key)
+            ? "已在 Deck · 选择后保留或定位"
+            : detail
+        }
+        selected={!!selected[key] || disabledChoice(key)}
+        added={disabledChoice(key)}
         onPress={() => choose(card)}
       />
     );
@@ -322,8 +336,8 @@ export function MobilePicker({
       { kind: "browser", url },
       url.split("/")[2],
     );
-    const key = mobileCardKey(card);
-    if (saved.has(key)) {
+    const key = localCardKey(card);
+    if (disabledChoice(key)) {
       setAddressError("此 Workspace 的网页链接已在 Deck 中。");
       return;
     }
@@ -395,8 +409,13 @@ export function MobilePicker({
           <View style={{ maxWidth: "56%" }}>
             <MobileAction
               theme={theme}
-              label={workspace?.title || workspace?.name || "全部空间"}
+              label={
+                workspace?.title ||
+                workspace?.name ||
+                (lockedWorkspaceId ? "绑定工作区" : "全部空间")
+              }
               testID="mobile-workspace-filter"
+              disabled={!!lockedWorkspaceId}
               icon={workspace ? workspaceIcon(workspace, 24) : "Folder"}
               onPress={() => {
                 setQuery("");
@@ -411,15 +430,17 @@ export function MobilePicker({
         style={s.fill}
         contentContainerStyle={[s.pageInset, { paddingBottom: 16, gap: 12 }]}
       >
-        {kind === "agent" && !workspaceList && (
-          <ChoiceRow
-            testID="mobile-picker-new-agent"
-            label="新建 Agent"
-            theme={theme}
-            leading={<Icon name="Plus" size={20} color={colors.accent} />}
-            onPress={() => setCreating(true)}
-          />
-        )}
+        {kind === "agent" &&
+          !workspaceList &&
+          (!lockedWorkspaceId || workspace) && (
+            <ChoiceRow
+              testID="mobile-picker-new-agent"
+              label="新建 Agent"
+              theme={theme}
+              leading={<Icon name="Plus" size={20} color={colors.accent} />}
+              onPress={() => setCreating(true)}
+            />
+          )}
         {showProjectGroups && (
           <>
             {workspaceList && !needsWorkspace && (

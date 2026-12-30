@@ -1,4 +1,8 @@
-import type { MobileCard, MobileTarget } from "../../shared/mobile-deck.ts";
+import {
+  mobileCardKey,
+  type MobileCard,
+  type MobileTarget,
+} from "../../shared/mobile-deck.ts";
 import { previewRelativePath as mobileFilePath } from "../../shared/file-preview.ts";
 import type { Pane } from "../../shared/model";
 import { pickerAgentActivity } from "../agent-picker.ts";
@@ -100,6 +104,18 @@ export function activeWorkspaces(directory: Directory | undefined) {
 
 export { mobileFilePath };
 
+// Keep line ranges from desktop tabs distinct without changing the legacy
+// mobile settings schema or the path used for file RPCs.
+type FileTarget = Extract<Pane["target"], { kind: "file" }>;
+export function localCardKey(card: MobileCard) {
+  const key = mobileCardKey(card);
+  if (card.target.kind !== "file") return key;
+  const { lineStart, lineEnd }: FileTarget = card.target;
+  return lineStart === undefined && lineEnd === undefined
+    ? key
+    : JSON.stringify([key, lineStart, lineEnd]);
+}
+
 export function cardForPane(
   pane: Pane,
   directory: Directory | undefined,
@@ -119,9 +135,7 @@ export function cardForPane(
         workspace?.workspaceDirectory,
       );
       if (!path) return null;
-      target = pane.target.preview
-        ? { kind: "file", path, preview: true }
-        : { kind: "file", path };
+      target = { ...pane.target, path };
       break;
     }
     case "web_link":
@@ -165,7 +179,12 @@ export function cardDetails(
     );
     title = terminal?.title || terminal?.name || title;
   } else if (target.kind === "file") {
-    detail = target.preview ? `预览 · ${target.path}` : target.path;
+    const { lineStart, lineEnd }: FileTarget = target;
+    const range =
+      lineStart === undefined
+        ? ""
+        : ":" + lineStart + (lineEnd === undefined ? "" : "–" + lineEnd);
+    detail = (target.preview ? "预览 · " : "") + target.path + range;
   } else {
     detail = target.url;
   }
