@@ -208,3 +208,19 @@ test("after window handoff a retry reacquires an unsupported source and rejects 
   assert.equal(board.groups[0].binding.epoch, 2);
   assert.ok(!controller.failed(join.bindingId));
 });
+
+test("a repeated confirmation joins once and subsequent requests locate the binding", async (t) => {
+  const c = context();
+  t.after(() => c.controller.dispose());
+  const p = await c.controller.prepare("w", "name");
+  const [a, b] = await Promise.all([
+    c.controller.confirm(p),
+    c.controller.confirm(p),
+  ]);
+  assert.equal(a, b);
+  assert.equal(c.count(), 1);
+  assert.equal(
+    (await c.controller.prepare("w", "renamed")).preview.kind,
+    "locate",
+  );
+});

@@ -68,6 +68,7 @@ export function reconcileWorkspace(
         target: p.target,
         title: p.title,
         deviceId: undefined,
+        privateTarget: undefined,
         state: undefined,
       };
       panes.set(match.id, match);
@@ -173,7 +174,21 @@ export function retargetWorkspacePane(
 ): Board {
   const original = board.panes.find((p) => p.id === id);
   if (!original) return board;
-  const next = { ...original, target, title, state: undefined };
+  // The source may have already converted this draft before the native callback.
+  if (JSON.stringify(original.target) === JSON.stringify(target)) return board;
+  const next = {
+    ...original,
+    target,
+    title,
+    state: undefined,
+    ...(target.kind === "draft" || target.kind === "browser"
+      ? {}
+      : {
+          deviceId: undefined,
+          privateTarget: undefined,
+          sharedUrl: undefined,
+        }),
+  };
   const duplicate = board.panes.find(
     (p) =>
       p.id !== id &&

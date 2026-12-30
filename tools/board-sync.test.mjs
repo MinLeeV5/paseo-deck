@@ -402,3 +402,35 @@ test("a newer subscription revision survives a failed confirmation with no edits
     ["other"],
   );
 });
+
+test("two devices joining one workspace converge, and a namesake workspace can still bind", async (t) => {
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const host = createHost(t);
+  const first = host.client("first"),
+    second = host.client("second");
+  const join = (deviceId, workspaceId) => (board) =>
+    bindWorkspace(board, {
+      workspaceId,
+      deviceId,
+      bindingId: deviceId + workspaceId,
+      groupId: "g" + workspaceId,
+      name: "same",
+      entries: [],
+    });
+  const states = await Promise.all([
+    first.confirm(join("first", "one")),
+    second.confirm(join("second", "one")),
+  ]);
+  assert.deepEqual(states.sort(), ["saved", "stale"]);
+  assert.ok(host.conflicts() > 0);
+  assert.equal(host.read().values.board.groups.length, 1);
+  assert.equal(await second.confirm(join("second", "two")), "saved");
+  await waitFor(() => first.board().groups.length === 2);
+  assert.deepEqual(
+    first.board().groups.map((g) => g.binding.workspaceId),
+    ["one", "two"],
+  );
+  assert.deepEqual(first.board().groups, second.board().groups);
+});
