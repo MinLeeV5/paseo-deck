@@ -263,6 +263,13 @@ export function addPane(
   pane: Pane,
   destination?: { groupId: string; newGroupId?: string; background?: boolean },
 ): Board {
+  const requested = board.groups.find((g) => g.id === destination?.groupId);
+  if (
+    !destination?.newGroupId &&
+    requested?.binding &&
+    requested.binding.workspaceId !== pane.workspaceId
+  )
+    throw new Error("只能添加此工作区的资源。");
   const duplicate = board.panes.find(
     (item) => resourceKey(item) === resourceKey(pane),
   );
@@ -302,6 +309,25 @@ export function addPane(
   });
 }
 export function removeTab(board: Board, tabId: string): Board {
+  const next = extractTab(board, tabId);
+  if (next === board || !board.groups.some((g) => g.binding)) return next;
+  return {
+    ...next,
+    groups: next.groups.map((g) => {
+      if (!g.binding) return g;
+      const entries = g.binding.entries.map((e) => {
+        if (e.paneId !== tabId && e.beforeId !== tabId) return e;
+        return {
+          ...e,
+          ...(e.paneId === tabId ? { hidden: true, paneId: undefined } : {}),
+          ...(e.beforeId === tabId ? { beforeId: undefined } : {}),
+        };
+      });
+      return { ...g, binding: { ...g.binding, entries } };
+    }),
+  };
+}
+function extractTab(board: Board, tabId: string): Board {
   const group = board.groups.find((group) => group.tabIds.includes(tabId));
   if (!group) return board;
   const index = group.tabIds.indexOf(tabId);
@@ -325,7 +351,13 @@ export function removeTab(board: Board, tabId: string): Board {
 }
 export function removeEmptyGroup(board: Board, groupId: string): Board {
   const group = board.groups.find((group) => group.id === groupId);
-  if (!group || group.tabIds.length || board.groups.length <= 1) return board;
+  if (
+    !group ||
+    group.binding ||
+    group.tabIds.length ||
+    board.groups.length <= 1
+  )
+    return board;
   return reconcileBoardLayout({
     ...board,
     groups: board.groups.filter((group) => group.id !== groupId),
@@ -365,6 +397,18 @@ export function removeWorkspaceTabs(
       )
       .map((pane) => pane.id),
   );
+  const bound = board.groups.find(
+    (g) => g.binding?.workspaceId === workspaceId,
+  );
+  if (bound)
+    board = {
+      ...board,
+      groups: board.groups.map((g) =>
+        g === bound ? { ...g, binding: undefined } : g,
+      ),
+    };
+  if (bound && !bound.tabIds.length && !options?.keepEmptyGroups)
+    board = removeEmptyGroup(board, bound.id);
   if (!tabIds.size) return board;
   return closeBoardTabs(board, tabIds, {
     emptySplitBehavior: options?.keepEmptyGroups ? "keep" : "collapse",
@@ -406,26 +450,50 @@ export function moveTab(
   if (
     create &&
     board.groups.length >= MAX_SPLITS &&
-    (source.tabIds.length > 1 || options?.keepEmptySource)
+    (source.binding || source.tabIds.length > 1 || options?.keepEmptySource)
   )
     throw new Error(SPLIT_LIMIT_MESSAGE);
   if (!create && !board.groups.some((group) => group.id === destinationId))
     return board;
-  const without = removeTab(board, tabId);
-  const groups = without.groups.map((group) =>
-    group.id === destinationId
-      ? { ...group, tabIds: insert(group.tabIds), activeTabId: tabId }
-      : group,
-  );
+  const target = board.groups.find((g) => g.id === destinationId);
+  const pane = board.panes.find((p) => p.id === tabId);
+  if (target?.binding && target.binding.workspaceId !== pane?.workspaceId)
+    return board;
+  const without = extractTab(board, tabId);
+  const groups = without.groups
+    .map((g) =>
+      g.binding && g.binding.entries.some((e) => e.beforeId === tabId)
+        ? {
+            ...g,
+            binding: {
+              ...g.binding,
+              entries: g.binding.entries.map((e) =>
+                e.beforeId === tabId ? { ...e, beforeId: undefined } : e,
+              ),
+            },
+          }
+        : g,
+    )
+    .map((group) =>
+      group.id === destinationId
+        ? { ...group, tabIds: insert(group.tabIds), activeTabId: tabId }
+        : group,
+    );
   if (create)
     groups.push({ id: destinationId, tabIds: [tabId], activeTabId: tabId });
   return reconcileBoardLayout({
     ...board,
-    groups: options?.keepEmptySource
-      ? groups
-      : groups.filter(
-          (group) => group.id !== source.id || group.tabIds.length > 0,
-        ),
+    panes: pane?.followedBy
+      ? board.panes.map((p) =>
+          p === pane ? { ...p, followedBy: undefined } : p,
+        )
+      : board.panes,
+    groups:
+      options?.keepEmptySource || source.binding
+        ? groups
+        : groups.filter(
+            (group) => group.id !== source.id || group.tabIds.length > 0,
+          ),
   });
 }
 

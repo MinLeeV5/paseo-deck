@@ -129,7 +129,7 @@ export function closeConfirmedTabs(
   ids: readonly string[],
 ): Board {
   const next = closeBoardTabs(board, ids);
-  if (next.panes.length) return next;
+  if (next.panes.length || next.groups.some((g) => g.binding)) return next;
   return {
     ...next,
     groups: [{ id: board.groups[0].id, tabIds: [], activeTabId: null }],
