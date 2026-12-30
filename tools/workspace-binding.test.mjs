@@ -1,0 +1,57 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { join, pane, entries } from "./workspace-fixture.mjs";
+import { addPane, emptyBoard, boardSchema } from "../plugin/shared/model.ts";
+import {
+  bindWorkspace,
+  previewWorkspace,
+} from "../plugin/shared/workspace-binding.ts";
+test("one group, reuse independent Agent, preserve original ID on opt-in move", () => {
+  const initial = addPane(emptyBoard, { ...pane("a"), state: { draft: true } });
+  const next = bindWorkspace(initial, join);
+  assert.deepEqual(
+    next.groups.map((g) => g.tabIds),
+    [["a"], ["b", "c", "d"]],
+  );
+  assert.equal(next.groups[1].activeTabId, "b");
+  assert.equal(next.groups[1].binding.entries[0].paneId, "a");
+  assert.equal(bindWorkspace(next, join), next);
+  assert.ok(boardSchema.safeParse(next).success);
+  const moved = bindWorkspace(initial, { ...join, moveExisting: true });
+  assert.deepEqual(moved.groups.at(-1).tabIds, ["a", "b", "c", "d"]);
+  assert.equal(
+    moved.panes.find((p) => p.id === "a"),
+    initial.panes[0],
+  );
+  assert.equal(previewWorkspace(initial, join).movable.length, 1);
+  assert.throws(() =>
+    bindWorkspace(initial, {
+      ...join,
+      signature: previewWorkspace(emptyBoard, join).signature,
+    }),
+  );
+});
+test("empty bindings and placeholders take one slot each, cannot overwrite full Deck", () => {
+  let board = emptyBoard;
+  for (let i = 0; i < 8; i++)
+    board = bindWorkspace(board, {
+      ...join,
+      bindingId: "id" + i,
+      workspaceId: "w" + i,
+      groupId: "g" + i,
+      entries: [],
+    });
+  assert.equal(board.groups.length, 8);
+  assert.equal(previewWorkspace(board, join).kind, "blocked");
+  assert.throws(() => bindWorkspace(board, join));
+  const b = bindWorkspace(emptyBoard, {
+    ...join,
+    entries: [
+      { id: "x", sourceIds: ["x"], reason: "unsupported" },
+      ...entries("a", "a"),
+    ],
+  });
+  assert.deepEqual(b.groups[0].tabIds, ["a"]);
+  assert.equal(b.groups[0].binding.entries[0].beforeId, "a");
+  boardSchema.parse(b);
+});

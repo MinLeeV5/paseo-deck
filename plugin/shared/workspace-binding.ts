@@ -1,0 +1,169 @@
+import {
+  MAX_SPLITS,
+  reconcileBoardLayout,
+  workspaceResourceKey,
+  type Board,
+  type Pane,
+  type SourceEntry,
+  type TabGroup,
+} from "./model.ts";
+
+export type SourceItem = Pick<SourceEntry, "id" | "sourceIds" | "reason"> & {
+  pane?: Pane;
+};
+export type SourceSnapshot = {
+  name: string;
+  entries: SourceItem[];
+  focusedEntry?: string | null;
+};
+export type WorkspaceJoin = SourceSnapshot & {
+  workspaceId: string;
+  deviceId: string;
+  bindingId: string;
+  groupId: string;
+  focus?: string;
+  moveExisting?: boolean;
+  signature?: string;
+};
+export const noSpace = "请先腾出一个自由分屏";
+export const boundGroup = (board: Board, id: string) =>
+  board.groups.find((g) => g.binding?.workspaceId === id);
+
+export function uniqueItems(items: SourceItem[], device: string) {
+  const byKey = new Map<string, SourceItem>();
+  for (const item of items) {
+    const key = item.pane
+      ? workspaceResourceKey(item.pane, device)
+      : "placeholder:" + item.id;
+    const prev = byKey.get(key);
+    byKey.set(
+      key,
+      prev
+        ? {
+            ...prev,
+            sourceIds: [...new Set([...prev.sourceIds, ...item.sourceIds])],
+          }
+        : item,
+    );
+  }
+  return [...byKey.values()];
+}
+export function previewWorkspace(board: Board, input: WorkspaceJoin) {
+  const existing = boundGroup(board, input.workspaceId);
+  const idle = board.groups.filter((g) => !g.binding && !g.tabIds.length);
+  const group = existing ?? idle.find((g) => g.id === input.focus) ?? idle[0];
+  const index = group ? board.groups.indexOf(group) : board.groups.length;
+  const kind = existing
+    ? "locate"
+    : index >= MAX_SPLITS
+      ? "blocked"
+      : "preview";
+  const items = uniqueItems(input.entries, input.deviceId);
+  const peers = new Map(
+    board.panes.map((p) => [workspaceResourceKey(p, input.deviceId), p]),
+  );
+  const matches = items.map(
+    (item) =>
+      item.pane && peers.get(workspaceResourceKey(item.pane, input.deviceId)),
+  );
+  const ids = new Set(matches.flatMap((p) => (p ? [p.id] : [])));
+  const movable = matches
+    .filter(
+      (p): p is Pane =>
+        !!p &&
+        !p.followedBy &&
+        (!p.openerTabId || ids.has(p.openerTabId)) &&
+        !board.panes.some((i) => i.openerTabId === p.id && !ids.has(i.id)),
+    )
+    .map((p) => p.id);
+  const groupId = group?.id ?? input.groupId;
+  const signature = JSON.stringify([
+    input.workspaceId,
+    groupId,
+    index,
+    items.map((it, i) => [
+      it.sourceIds,
+      it.pane ? workspaceResourceKey(it.pane, input.deviceId) : it.reason,
+      matches[i]?.id,
+    ]),
+    movable,
+  ]);
+  return {
+    kind,
+    index,
+    groupId,
+    items,
+    matches,
+    movable,
+    signature,
+    added: items.filter((it, i) => it.pane && !matches[i]).length,
+    placeholders: items.filter((it) => !it.pane).length,
+  };
+}
+export function anchorEntries(entries: SourceEntry[], real: string[]) {
+  let beforeId: string | undefined;
+  const result: SourceEntry[] = [];
+  for (const e of entries.slice().reverse()) {
+    const own = e.paneId && real.includes(e.paneId);
+    const anchor = own ? undefined : beforeId;
+    result.push(e.beforeId === anchor ? e : { ...e, beforeId: anchor });
+    if (own) beforeId = e.paneId;
+  }
+  return result.reverse();
+}
+export function bindWorkspace(board: Board, input: WorkspaceJoin): Board {
+  const p = previewWorkspace(board, input);
+  if (p.kind === "locate") return board;
+  if (p.kind === "blocked") throw new Error(noSpace);
+  if (input.signature && input.signature !== p.signature)
+    throw new Error("分屏或来源已变化，请重新确认。");
+  const move = new Set(input.moveExisting ? p.movable : []);
+  const panes = board.panes.slice();
+  const tabIds: string[] = [];
+  const entries = p.items.map((it, i): SourceEntry => {
+    const match = p.matches[i];
+    const pane = match ?? it.pane;
+    if (pane && pane.workspaceId !== input.workspaceId)
+      throw new Error("工作区不匹配");
+    if (!match && pane) panes.push({ ...pane, followedBy: input.bindingId });
+    if (pane && (!match || move.has(pane.id))) tabIds.push(pane.id);
+    return {
+      id: it.id,
+      sourceIds: it.sourceIds,
+      target: pane?.target,
+      paneId: pane?.id,
+      hidden: false,
+      reason: it.reason,
+    };
+  });
+  const active = entries.find((e) => e.id === input.focusedEntry)?.paneId;
+  const next: TabGroup = {
+    id: p.groupId,
+    tabIds,
+    activeTabId:
+      active && tabIds.includes(active) ? active : (tabIds[0] ?? null),
+    binding: {
+      id: input.bindingId,
+      workspaceId: input.workspaceId,
+      name: input.name,
+      deviceId: input.deviceId,
+      epoch: 1,
+      entries: anchorEntries(entries, tabIds),
+    },
+  };
+  const groups = board.groups.map((g) => {
+    if (g.id === next.id) return next;
+    const ids = g.tabIds.filter((id) => !move.has(id));
+    if (ids.length === g.tabIds.length) return g;
+    return {
+      ...g,
+      tabIds: ids,
+      activeTabId:
+        g.activeTabId && move.has(g.activeTabId)
+          ? (ids[0] ?? null)
+          : g.activeTabId,
+    };
+  });
+  if (p.index === groups.length) groups.push(next);
+  return reconcileBoardLayout({ ...board, panes, groups });
+}
