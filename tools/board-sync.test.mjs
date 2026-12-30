@@ -255,3 +255,16 @@ test("shared resources strip private metadata, targets, and transient URLs", asy
   );
   assert.ok(!JSON.stringify(shareBoard(b)).includes("PRIVATE"));
 });
+test("old RPC read becomes a permanent compatibility error", async () => {
+  const { readDeckBoardRpc } = await import("../plugin/shared/board-sync.ts");
+  const result = readDeckBoardRpc.output.parse({
+    status: "ready",
+    revision: "1",
+    values: {
+      sequence: 2,
+      desktopLayout: true,
+      board: { ...emptyBoard, version: 2 },
+    },
+  });
+  assert.equal(result.status, "invalid");
+});

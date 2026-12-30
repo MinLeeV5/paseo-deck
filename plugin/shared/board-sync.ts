@@ -133,7 +133,18 @@ const snapshotSchema = z.object({
   legacyCards: z.array(mobileCardSchema).optional(),
 });
 const invalid = z.object({ status: z.literal("invalid"), error: z.string() });
-const stateSchema = z.discriminatedUnion("status", [
+const stateSchema = z.union([
+  z
+    .object({
+      status: z.literal("ready"),
+      values: z.object({
+        board: z.object({ version: z.union([z.literal(1), z.literal(2)]) }),
+      }),
+    })
+    .transform(() => ({
+      status: "invalid" as const,
+      error: "请升级主机上的 Paseo Deck。",
+    })),
   snapshotSchema,
   invalid,
   z.object({ status: z.literal("unsupported") }),
