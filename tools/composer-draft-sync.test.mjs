@@ -97,3 +97,19 @@ test("separate draft sources keep Agent and host identities independent", () => 
   a.read("only host a", first);
   assert.equal(b.read("two", second), second);
 });
+
+test("large drafts keep their editor identity and local echoes do not replace the editor", () => {
+  const native = { ...initial(), documentKey: "agent:host:one" };
+  const deck = new ComposerDraftSync("", native);
+  const workspace = new ComposerDraftSync("", native);
+  const code = 'const value = "中文 👋";\n'.repeat(1000);
+  deck.edit(code);
+  deck.edit(code + "x");
+  assert.equal(deck.read(code, native), native);
+  assert.equal(deck.read(code + "x", native), native);
+  const updated = workspace.read(code + "x", native);
+  assert.equal(updated.documentKey, native.documentKey);
+  assert.equal(updated.text, code + "x");
+  assert.equal(workspace.read(code + "x", native), updated);
+  assert.equal(workspace.read("", native).text, "");
+});

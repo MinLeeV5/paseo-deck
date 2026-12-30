@@ -26,21 +26,25 @@ type SyncedComposerProps = NativeComposerProps & {
 
 export function syncNativeComposer(
   Composer: ComponentType<NativeComposerProps>,
+  useRetainedPanelActive: () => boolean = () => true,
 ): { Component: ComponentType<NativeComposerProps>; dispose(): void } {
   let active = true;
   const subscriptions = new Set<() => void>();
   function SyncedComposer({ props }: { props: SyncedComposerProps }) {
     const { textSource, onChangeText, textReplacement } = props;
+    const visible = useRetainedPanelActive();
     const subscribe = useCallback(
       (listener: () => void) => {
-        if (!active) return () => {};
+        // The same draft can also be mounted in a hidden workspace or tab.
+        // useSyncExternalStore reads its latest snapshot when it is revealed.
+        if (!active || !visible) return () => {};
         const unsubscribe = textSource.subscribe(listener);
         subscriptions.add(unsubscribe);
         return () => {
           if (subscriptions.delete(unsubscribe)) unsubscribe();
         };
       },
-      [textSource],
+      [textSource, visible],
     );
     const text = useSyncExternalStore(
       subscribe,
@@ -58,11 +62,18 @@ export function syncNativeComposer(
       },
       [sync, onChangeText],
     );
-    return createElement(Composer, {
-      ...props,
-      onChangeText: edit,
-      textReplacement: sync.read(text, textReplacement),
-    });
+    const replacement = sync.read(text, textReplacement);
+    // Local typing already updated the editor. The delayed draft echo alone
+    // should not rerender the native composer and its toolbars.
+    return useMemo(
+      () =>
+        createElement(Composer, {
+          ...props,
+          onChangeText: edit,
+          textReplacement: replacement,
+        }),
+      [props, edit, replacement],
+    );
   }
 
   function DraftSyncedComposer(props: NativeComposerProps) {

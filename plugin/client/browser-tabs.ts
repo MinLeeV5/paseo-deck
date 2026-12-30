@@ -1,4 +1,5 @@
-import type { Board, Target } from "../shared/model";
+import { mobilePageUrl } from "../shared/mobile-deck.ts";
+import type { Board, Pane, Target } from "../shared/model";
 
 export type BrowserTarget = Extract<Target, { kind: "browser" }>;
 
@@ -133,6 +134,26 @@ export function workspaceBrowserTabs(
 export function browserTitle(browser: BrowserRecord | undefined): string {
   if (!browser || browser.url === "about:blank") return "浏览器";
   return browser.title.trim() || browser.url;
+}
+
+export function browserTabPage(
+  pane: Pane,
+  bridge: Partial<BrowserTabSources> & { hasPanel(kind: string): boolean },
+  otherDevice: boolean,
+): BrowserRecord | null {
+  const { target } = pane;
+  if (target.kind !== "browser" && target.kind !== "web_link") return null;
+  // A native browser ID only identifies a page on its originating device.
+  // Never replace a blank or closed local page with a previously shared URL.
+  const page =
+    target.kind === "browser" && !otherDevice && bridge.hasPanel("browser")
+      ? bridge.useBrowserStore?.getState().browsersById[target.browserId]
+      : {
+          url: target.kind === "web_link" ? target.url : pane.sharedUrl,
+          title: pane.title,
+        };
+  const url = mobilePageUrl(page?.url ?? "");
+  return url ? { url, title: page?.title.trim() || url } : null;
 }
 
 export function browserDestination(

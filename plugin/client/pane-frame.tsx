@@ -25,6 +25,7 @@ import type { Directory } from "./directory";
 import { IconButton, targetIcons } from "./compact-ui";
 import { WorkspaceIcon } from "./workspace-icon";
 import { NativePane } from "./native-pane";
+import { ReduceTextAnimation } from "./agent-performance";
 import { tabIsOnAnotherDevice } from "./board-state";
 import { MobileBrowser } from "./mobile/panels";
 import type { SubagentTarget } from "./subagent-navigation";
@@ -662,6 +663,7 @@ export const PaneFrame = memo(function PaneFrame({
   theme,
   visible,
   focused,
+  reduceAnimation,
   onFocus,
   onClose,
   onImport,
@@ -678,6 +680,7 @@ export const PaneFrame = memo(function PaneFrame({
   theme: PluginScreenProps["theme"];
   visible: boolean;
   focused: boolean;
+  reduceAnimation: boolean;
   onFocus(id: string): void;
   onClose(id: string): void;
   onImport(id: string): void;
@@ -734,6 +737,7 @@ export const PaneFrame = memo(function PaneFrame({
     visited.current &&
     (supported ? (
       <NativePane
+        frame={frame}
         tabId={nativeTabId}
         bridge={bridge}
         pane={pane}
@@ -790,13 +794,15 @@ export const PaneFrame = memo(function PaneFrame({
         display: visible ? "flex" : "none",
       }}
     >
-      {bridge.RetainedPanel ? (
-        <bridge.RetainedPanel active={visible} style={{ flex: 1 }}>
-          {content}
-        </bridge.RetainedPanel>
-      ) : (
-        content
-      )}
+      <ReduceTextAnimation.Provider value={reduceAnimation}>
+        {bridge.RetainedPanel ? (
+          <bridge.RetainedPanel active={visible} style={{ flex: 1 }}>
+            {content}
+          </bridge.RetainedPanel>
+        ) : (
+          content
+        )}
+      </ReduceTextAnimation.Provider>
     </View>
   );
 });

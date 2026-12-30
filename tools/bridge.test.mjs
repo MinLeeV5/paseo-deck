@@ -76,6 +76,22 @@ test("v0.22 exposes the retained panel wrapper as an optional capability", () =>
   assert.ok(Number.isInteger(ids.RetainedPanel));
 });
 
+test("Agent rendering optimizations can be resolved independently on compatible hosts", () => {
+  const names = [
+    "useRevealedText",
+    "visibleRevealedText",
+    "convertLinkedPasteToMarkdown",
+    "readPromptTokens",
+    "useRetainedPanelActive",
+  ];
+  const legacy = resolveNativeModules(bundle());
+  const current = resolveNativeModules(bundle(...names.map((name) => [name])));
+  for (const name of names) {
+    assert.equal(legacy[name], undefined);
+    assert.ok(Number.isInteger(current[name]), name);
+  }
+});
+
 test("v0.22 exposes the workspace context factories used by Deck sheets", () => {
   const ids = resolveNativeModules(
     bundle([

@@ -2,6 +2,7 @@ import { installSidebarWorkspaceAction } from "./sidebar-workspace";
 import { Platform, type ScrollView } from "react-native";
 import type { DeckDestination, TabGroup } from "../shared/model";
 import type { NativeBridge } from "./native-types";
+import { installAgentPerformance } from "./agent-performance";
 import {
   syncNativeComposer,
   type NativeComposerProps,
@@ -131,6 +132,7 @@ type BridgeInfo = Pick<
   "bundleName" | "moduleIds" | "workspaceActionPrefix"
 >;
 let bridgePromise: Promise<NativeBridge> | undefined;
+let disposeAgentPerformance: (() => void) | undefined;
 let disposeMobileSheetLayout: (() => void) | undefined;
 let composerPatch:
   | {
@@ -156,6 +158,8 @@ export function disposeNativeSubagentNavigation(): void {
 }
 
 export function disposeNativeComposerSync(): void {
+  disposeAgentPerformance?.();
+  disposeAgentPerformance = undefined;
   const patch = composerPatch;
   if (patch) {
     if (patch.module.Composer === patch.wrapped)
@@ -333,13 +337,34 @@ export async function loadNativeBridge(
         exports.createWorkspaceScreenModel;
     if (!supportsPane) throw new Error("原生面板构建入口已变化。");
     const getPanel = exports.getPanelRegistration as (kind: string) => unknown;
+    if (!disposeAgentPerformance) {
+      const restore = installAgentPerformance((name) =>
+        exports[name] ? window.__r!(info.moduleIds[name]) : undefined,
+      );
+      // Keep layout and paint inside the editor's existing scroll viewport.
+      // The native document still owns every paragraph and scroll position.
+      const sheet = document.createElement("style");
+      sheet.textContent = `
+        [data-testid="message-input-root"] [data-prompt-editor]:has(> p:nth-child(200)) {
+          contain: content;
+        }
+      `;
+      document.head.appendChild(sheet);
+      disposeAgentPerformance = () => {
+        sheet.remove();
+        restore();
+      };
+    }
     // Both Deck and retained workspace panes render this native export. Keep
     // their editors in sync through the existing draft source, without writing
     // back to the store or adding hooks to an already mounted host component.
     if (!composerPatch && exports.Composer) {
       const module = window.__r(info.moduleIds.Composer);
       const original = module.Composer as ComponentType<NativeComposerProps>;
-      const { Component: wrapped, dispose } = syncNativeComposer(original);
+      const { Component: wrapped, dispose } = syncNativeComposer(
+        original,
+        exports.useRetainedPanelActive as (() => boolean) | undefined,
+      );
       module.Composer = wrapped;
       composerPatch = { module, original, wrapped, dispose };
     }
@@ -673,6 +698,9 @@ interface FocusRegion {
   ): void;
 }
 
+const composerSelector =
+  'textarea, [data-prompt-editor][contenteditable="true"]';
+
 // Native auto-focus and keyboard actions use the board's logical focus. Sync
 // it when the composer gains DOM focus without a pointer event. Other controls
 // must keep their focus: activating their pane would auto-focus the composer.
@@ -683,7 +711,7 @@ export function onComposerFocus(view: unknown, focus: () => void): () => void {
   const sync = () => {
     const input = document.activeElement;
     if (
-      input?.matches("textarea") &&
+      input?.matches(composerSelector) &&
       region.contains(input) &&
       input.closest('[data-testid="message-input-root"]')
     )
@@ -1603,9 +1631,9 @@ export function focusConversation(tabId: string): Promise<void> {
   return new Promise((resolve) => {
     window.requestAnimationFrame(() => {
       const pane = visibleControl(`split-pane-${tabId}`);
-      const input = Array.from(pane?.querySelectorAll("textarea") ?? []).find(
-        (element) => element.getBoundingClientRect().width > 0,
-      );
+      const input = Array.from(
+        pane?.querySelectorAll(composerSelector) ?? [],
+      ).find((element) => element.getBoundingClientRect().width > 0);
       input?.focus({ preventScroll: true });
       resolve();
     });

@@ -5,7 +5,7 @@
 <p align="center"><strong>在一个 Paseo 窗口中，并排使用不同工作区的 Agent、终端和文件。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-1f6feb" alt="版本 v1.7.0" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.8.1"><img src="https://img.shields.io/badge/version-v1.8.1-1f6feb" alt="版本 v1.8.1" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 及以上" /></a>
   <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="桌面、Web 与移动端" /></a>
 </p>
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 末尾的 `:plugin` 指定仓库中的插件目录。Paseo 会自行下载源码，无需手动克隆仓库或安装依赖。
 
-发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.7.0**：
+发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.8.1**：
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.7.0
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.8.1
 ```
 
 点击侧栏 **Paseo Deck**，或在 Command Center（`⌘K` / `Ctrl+K`）中搜索 **Paseo Deck**。插件 ID 为 `paseo-deck`，当前插件菜单使用简体中文。
@@ -82,7 +82,11 @@ Project 行尾的 **`＋`** 用于新建 Workspace，成功后在所选分屏直
 
 在支持内置浏览器的 Paseo 桌面端，选择 **添加到 Deck → 浏览器**。**新建浏览器**会在所选分屏打开空白页，也可以搜索当前 Workspace 中已打开的页面并点击**添加浏览器**。Deck 中的会话在 Paseo 打开页面时，浏览器 Tab 会出现在对应分屏。Agent 在后台打开的页面会保留当前会话焦点。关闭 Deck 中的浏览器 Tab 后，仍可从原 Workspace 重新添加该页面。
 
-右键工作区中的 HTML 文件 Tab，选择 **在浏览器中打开**。也可以在桌面 Deck 的 Agent 对话里点击 HTML 文件链接。带行号的链接会定位到源码。预览读取已保存的文件，支持工作区内的相对路径、样式、脚本和图片，单个文件上限为 32 MB。预览 Tab 随布局同步，重新打开时会向主机获取新地址。
+右键网页、共享链接或文件预览 Tab，选择 **使用默认浏览器打开**，即可在系统默认浏览器中打开该页面并保留原 Tab。空白页和没有可用 HTTP(S) 地址的网页会禁用此选项。
+
+在桌面 Deck 的 Agent 对话里，点击工作区内的 HTML 文件链接或文件卡片，即可在当前分屏新建浏览器 Tab，原会话会保留。再次点击同一文件会切回已有预览。带行号的链接会定位到源码。
+
+也可以右键工作区中的 HTML 文件 Tab，选择 **在浏览器中打开**。预览读取已保存的文件，支持工作区内的相对路径、样式、脚本和图片，单个文件上限为 32 MB。预览 Tab 随布局同步，重新打开时会向主机获取新地址。
 
 双击已有资源可直接添加到所选分屏。已在 Deck 中的资源会打开原有 Tab。Workspace 行沿用 Paseo 的动画圆环显示运行中状态，未读、待处理和失败用圆点表示。折叠的 Project 会汇总优先级最高的状态。
 

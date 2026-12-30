@@ -5,7 +5,7 @@
 <p align="center"><strong>Agents, terminals, and files across workspaces, in one Paseo window.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.7.0"><img src="https://img.shields.io/badge/version-v1.7.0-1f6feb" alt="Version v1.7.0" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.8.1"><img src="https://img.shields.io/badge/version-v1.8.1-1f6feb" alt="Version v1.8.1" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 or later" /></a>
   <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="Desktop, Web, and mobile" /></a>
 </p>
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 The `:plugin` suffix selects the plugin directory inside the repository. Paseo downloads the source; no manual clone or dependency installation is needed.
 
-Releases use Semantic Versioning and matching Git tags. To select **v1.7.0** for the initial installation:
+Releases use Semantic Versioning and matching Git tags. To select **v1.8.1** for the initial installation:
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.7.0
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.8.1
 ```
 
 Open **Paseo Deck** in the sidebar, or search for **Paseo Deck** in the Command Center (`⌘K` / `Ctrl+K`). Plugin ID: `paseo-deck`. Current plugin menu labels are in Simplified Chinese.
@@ -82,7 +82,11 @@ In the selected workspace, **新建 Agent** (New Agent) opens a draft. Send the 
 
 On Paseo Desktop builds that support the in-app browser, choose **浏览器** (Browser) in the add panel. **新建浏览器** (New Browser) opens a blank tab in the selected split. Search by title or URL to add a page already open in that workspace. Pages opened in Paseo from a Deck conversation appear in its split, with background opens preserving the conversation's focus. Closing a browser tab in Deck leaves the page available in its original workspace.
 
-Right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser), or follow an HTML file link in a Deck conversation on desktop. Links with line numbers open the source. The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
+Right-click a browser, shared link, or file preview Tab and choose **使用默认浏览器打开** (Open in default browser) to open the page in your system browser and keep the Deck Tab open. The option is disabled for blank pages and pages without a valid HTTP(S) address.
+
+On desktop, click a workspace HTML link or file card in a Deck conversation to open a browser Tab in the same split. The conversation stays open. Clicking the same file again returns to its existing preview. Links with line numbers open the source.
+
+You can also right-click a workspace HTML file Tab and choose **在浏览器中打开** (Open in browser). The preview loads saved files and relative assets such as CSS, JavaScript, and images from the workspace, up to 32 MB per file. Each device resolves the preview address when it opens the shared Tab.
 
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 

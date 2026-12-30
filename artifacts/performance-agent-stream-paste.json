@@ -1,0 +1,625 @@
+{
+  "date": "2026-12-30",
+  "host": "Paseo 0.23.1 Electron macOS arm64, 1200×800",
+  "baseline": "13f3176",
+  "method": "Two runs per build. Six visible Agent panes with a local ACP fixture, 200 chunks per Agent, 45 ms spacing. Sample for 6.5 s while streaming. Median across runs for rAF P95, CDP TaskDuration per second and pane DOM mutation records per second. Stream and paste benchmarks ran separately. Conversation history grew over the runs. Paste times are medians of six samples per case, from dispatching a synthetic clipboard event to the second requestAnimationFrame. Times are not GPU frame presentation times.",
+  "cases": {
+    "plain": "1000 generated TypeScript lines containing Chinese and emoji in text/plain.",
+    "references": "1000 Objective-C assignments with @-quoted strings recognized by the editor as file references.",
+    "links": "Same plain text as the first case with a text/html anchor per line. Native Markdown conversion changes the old text, so unchanged and editCorrect compare false against the original clipboard source in that case."
+  },
+  "combined": "Separate functional test on the optimized build. While six panes streamed, pasted and edited all three cases in turn, verified that each pane advanced and reached the final line, and checked the draft.",
+  "benchmarks": [
+    {
+      "name": "六路输出 · 帧间隔 P95",
+      "unit": "ms",
+      "better": "lower",
+      "before": 33.4,
+      "after": 25
+    },
+    {
+      "name": "六路输出 · 每秒主线程忙碌时间",
+      "unit": "ms/s",
+      "better": "lower",
+      "before": 782.2,
+      "after": 732.4
+    },
+    {
+      "name": "六路输出 · 每秒分屏 DOM 变更",
+      "unit": "次/s",
+      "better": "lower",
+      "before": 970.5,
+      "after": 390.6
+    },
+    {
+      "name": "千行粘贴 · 纯文本代码",
+      "unit": "ms",
+      "better": "lower",
+      "before": 139.6,
+      "after": 97.4
+    },
+    {
+      "name": "千行粘贴 · 密集文件引用",
+      "unit": "ms",
+      "better": "lower",
+      "before": 643.9,
+      "after": 116.1
+    },
+    {
+      "name": "千行粘贴 · 含链接的代码",
+      "unit": "ms",
+      "better": "lower",
+      "before": 185.6,
+      "after": 120.6
+    }
+  ],
+  "samples": {
+    "before": [
+      {
+        "phase": "before1",
+        "size": [
+          1200,
+          800
+        ],
+        "optimized": false,
+        "paste": {
+          "plain": [
+            {
+              "paste": 216.4,
+              "sync": 170.3,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 55.8,
+              "sync": 23.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 69.9,
+              "sync": 35.2,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ],
+          "references": [
+            {
+              "paste": 536.6,
+              "sync": 132,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            },
+            {
+              "paste": 444.5,
+              "sync": 167.5,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            },
+            {
+              "paste": 505.5,
+              "sync": 165.8,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            }
+          ],
+          "links": [
+            {
+              "paste": 132.2,
+              "sync": 75.6,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            },
+            {
+              "paste": 106.1,
+              "sync": 64.9,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            },
+            {
+              "paste": 110.3,
+              "sync": 59.6,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            }
+          ]
+        },
+        "stream": {
+          "long": [
+            64,
+            66
+          ],
+          "mutations": [
+            1163,
+            1163,
+            1166,
+            944,
+            1165,
+            1161
+          ],
+          "p95": 33.5,
+          "p99": 50.1,
+          "count": 348,
+          "TaskDuration": 4840,
+          "LayoutDuration": 192,
+          "RecalcStyleDuration": 220,
+          "ScriptDuration": 3307,
+          "Timestamp": 6513,
+          "complete": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "phase": "before2",
+        "size": [
+          1200,
+          800
+        ],
+        "optimized": false,
+        "paste": {
+          "plain": [
+            {
+              "paste": 215.7,
+              "sync": 98.4,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 132.2,
+              "sync": 45.1,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 147.1,
+              "sync": 44.2,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ],
+          "references": [
+            {
+              "paste": 751.2,
+              "sync": 263.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            },
+            {
+              "paste": 828.2,
+              "sync": 264,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            },
+            {
+              "paste": 761.2,
+              "sync": 169.8,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 1000,
+              "editCorrect": true
+            }
+          ],
+          "links": [
+            {
+              "paste": 239.8,
+              "sync": 132.5,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            },
+            {
+              "paste": 238.9,
+              "sync": 95.5,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            },
+            {
+              "paste": 260.9,
+              "sync": 139.3,
+              "unchanged": false,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": false
+            }
+          ]
+        },
+        "stream": {
+          "long": [],
+          "mutations": [
+            985,
+            973,
+            980,
+            979,
+            971,
+            984
+          ],
+          "p95": 33.3,
+          "p99": 49.9,
+          "count": 346,
+          "TaskDuration": 5343,
+          "LayoutDuration": 210,
+          "RecalcStyleDuration": 242,
+          "ScriptDuration": 3668,
+          "Timestamp": 6505,
+          "complete": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    ],
+    "after": [
+      {
+        "phase": "after2",
+        "size": [
+          1200,
+          800
+        ],
+        "optimized": true,
+        "paste": {
+          "plain": [
+            {
+              "paste": 103.4,
+              "sync": 38.7,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 85.7,
+              "sync": 33.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 74.4,
+              "sync": 26.8,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ],
+          "references": [
+            {
+              "paste": 81.3,
+              "sync": 26.1,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            },
+            {
+              "paste": 99.4,
+              "sync": 23.8,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            },
+            {
+              "paste": 81.4,
+              "sync": 30.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            }
+          ],
+          "links": [
+            {
+              "paste": 111.6,
+              "sync": 42.1,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 122.4,
+              "sync": 46.3,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 85.3,
+              "sync": 34.4,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ]
+        },
+        "stream": {
+          "long": [
+            56
+          ],
+          "mutations": [
+            1006,
+            279,
+            279,
+            280,
+            279,
+            280
+          ],
+          "p95": 32.5,
+          "p99": 49.7,
+          "count": 366,
+          "TaskDuration": 4313,
+          "LayoutDuration": 122,
+          "RecalcStyleDuration": 233,
+          "ScriptDuration": 2782,
+          "Timestamp": 6514,
+          "complete": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "phase": "after3",
+        "size": [
+          1200,
+          800
+        ],
+        "optimized": true,
+        "paste": {
+          "plain": [
+            {
+              "paste": 105,
+              "sync": 42.4,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 95,
+              "sync": 43.2,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 99.9,
+              "sync": 39.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ],
+          "references": [
+            {
+              "paste": 132.8,
+              "sync": 44.9,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            },
+            {
+              "paste": 138.1,
+              "sync": 41.8,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            },
+            {
+              "paste": 132.8,
+              "sync": 36.7,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 64,
+              "editCorrect": true
+            }
+          ],
+          "links": [
+            {
+              "paste": 118.8,
+              "sync": 47.1,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 142.5,
+              "sync": 52,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            },
+            {
+              "paste": 142.5,
+              "sync": 52.7,
+              "unchanged": true,
+              "paragraphs": 1000,
+              "tokens": 0,
+              "editCorrect": true
+            }
+          ]
+        },
+        "stream": {
+          "long": [],
+          "mutations": [
+            1281,
+            280,
+            284,
+            281,
+            278,
+            280
+          ],
+          "p95": 17.5,
+          "p99": 32.7,
+          "count": 385,
+          "TaskDuration": 5225,
+          "LayoutDuration": 148,
+          "RecalcStyleDuration": 247,
+          "ScriptDuration": 3433,
+          "Timestamp": 6509,
+          "complete": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ]
+        }
+      }
+    ]
+  },
+  "checks": [
+    {
+      "name": "千行引用原文与装饰上限",
+      "status": "passed"
+    },
+    {
+      "name": "粘贴后光标和滚动位置",
+      "status": "passed"
+    },
+    {
+      "name": "一次撤销完整粘贴",
+      "status": "passed"
+    },
+    {
+      "name": "重做恢复全文和草稿",
+      "status": "passed"
+    },
+    {
+      "name": "千行文本中间编辑和草稿同步",
+      "status": "passed"
+    },
+    {
+      "name": "切换输入框焦点",
+      "status": "passed"
+    },
+    {
+      "name": "分屏草稿与焦点相互独立",
+      "status": "passed"
+    },
+    {
+      "name": "粘贴替换选区保留前后文与草稿",
+      "status": "passed"
+    },
+    {
+      "name": "清空后无草稿回填",
+      "status": "passed"
+    },
+    {
+      "name": "第一分屏草稿已写入",
+      "status": "passed"
+    },
+    {
+      "name": "放大另一分屏",
+      "status": "passed"
+    },
+    {
+      "name": "还原分屏后显示最新千行外部草稿",
+      "status": "passed"
+    },
+    {
+      "name": "千行编辑器布局隔离",
+      "status": "passed"
+    },
+    {
+      "name": "还原后继续输入没有丢失或重复",
+      "status": "passed"
+    },
+    {
+      "name": "短草稿保留原布局",
+      "status": "passed"
+    },
+    {
+      "name": "六路输出中粘贴千行纯文本代码保持原文",
+      "status": "passed"
+    },
+    {
+      "name": "粘贴纯文本代码后连续编辑与草稿一致",
+      "status": "passed"
+    },
+    {
+      "name": "六路输出中粘贴千行密集引用代码保持原文",
+      "status": "passed"
+    },
+    {
+      "name": "粘贴密集引用代码后连续编辑与草稿一致",
+      "status": "passed"
+    },
+    {
+      "name": "六路输出中粘贴千行带链接代码保持原文",
+      "status": "passed"
+    },
+    {
+      "name": "粘贴带链接代码后连续编辑与草稿一致",
+      "status": "passed"
+    },
+    {
+      "name": "编辑期间六路输出持续更新",
+      "status": "passed"
+    },
+    {
+      "name": "编辑后六路均显示最后一行",
+      "status": "passed"
+    },
+    {
+      "name": "输出完成后草稿仍然完整",
+      "status": "passed"
+    }
+  ]
+}
