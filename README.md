@@ -106,6 +106,7 @@ Deck combines the open main-area Tabs from all panes of that workspace. When an 
 
 The sidebar action uses the host’s row menu integration, verified on Paseo 0.23.0 Web. If the icon is unavailable, open Command Center in that workspace and choose **将当前工作区加入 Deck**.
 
+- The workspace name appears in the split’s **···** menu under **在原工作区打开**. Select it to return to the original workspace. If syncing fails, the same menu offers **重试工作区同步**.
 - New Tabs appear at the end and preserve your selection and ordering. The bound split’s **＋** is scoped to that workspace. Use **··· → 添加到自由分屏** to add resources from another workspace.
 - Closing a followed Tab hides it in Deck. Restore it from **分屏操作 → 显示隐藏标签**. Closing and reopening it in the source workspace also brings it back. Drag a Tab into a free split to keep it as a manual Tab.
 - Confirm **分屏操作 → 从 Deck 移除工作区** to remove the binding and its followed views. Manual Tabs remain. Original Agents and terminals keep running. If a remote change removes an editor with unsaved changes, use **继续编辑** to resume it locally. Save before reloading or quitting. Temporary editors last for the current app session.

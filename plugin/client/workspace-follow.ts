@@ -51,13 +51,15 @@ export const unsupportedMessage =
 export function workspaceController(port: Port) {
   const { hostId, deviceId, scope, locks } = port;
   let closed = false;
-  const errors = new Set<string>();
+  let errors = new Set<string>();
   const writers = new Map<string, Writer>();
   const active = new Map<string, { stop(): void; retry(): void }>();
   const pending = new Map<string, Promise<string>>();
   const key = (id: string) => JSON.stringify(["paseo-deck", hostId, scope, id]);
   function status(id: string, failed: boolean) {
     if (closed || errors.has(id) === failed) return;
+    // The split menus subscribe to this snapshot via useSyncExternalStore.
+    errors = new Set(errors);
     if (failed) errors.add(id);
     else errors.delete(id);
     port.changed?.();
@@ -301,7 +303,9 @@ export function workspaceController(port: Port) {
   update();
   return {
     join,
-    failed: (id: string) => errors.has(id),
+    get failures(): ReadonlySet<string> {
+      return errors;
+    },
     retry: (id: string) => active.get(id)?.retry(),
     dispose() {
       closed = true;

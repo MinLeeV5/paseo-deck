@@ -1,5 +1,5 @@
 import { workspaceStrip } from "../shared/workspace-strip";
-import { BindingLabel, VirtualTab } from "./workspace-strip";
+import { VirtualTab } from "./workspace-strip";
 import type { Board } from "../shared/model";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
@@ -183,16 +183,6 @@ export const TabStrip = memo(function TabStrip({
           style={{ flexGrow: 0, flexShrink: 1, minWidth: 0 }}
           contentContainerStyle={{ alignItems: "center", gap: 2 }}
         >
-          {group.binding && (
-            <BindingLabel
-              theme={theme}
-              hostId={host.id}
-              binding={group.binding}
-              bridge={bridge}
-              width={width}
-              open={openWorkspace}
-            />
-          )}
           {workspaceStrip(board, group).map((row, index, all) => {
             if (row.kind !== "tab")
               return (

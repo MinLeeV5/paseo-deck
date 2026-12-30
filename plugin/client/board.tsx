@@ -75,6 +75,8 @@ import {
   setLocalPaneState,
   tabIsOnAnotherDevice,
   useBoardSyncStatus,
+  useWorkspaceFailures,
+  workspaceFor,
 } from "./board-state";
 import type { BoardEdit } from "./board-sync";
 import {
@@ -204,6 +206,7 @@ function HostBoard({
     () => readBoardSnapshot(host.id),
   );
   const sync = useBoardSyncStatus(host.id);
+  const workspaceFailures = useWorkspaceFailures(host.id);
   const boardRef = useRef(board);
   boardRef.current = board;
   const actionOwner = useRef<string | null>(null);
@@ -2232,8 +2235,16 @@ function HostBoard({
       const actions: PaneMenuAction[] = [];
       const binding = group.binding;
       if (binding) {
+        if (workspaceFailures?.has(binding.id))
+          actions.push({
+            label: "重试工作区同步",
+            icon: "RefreshCw",
+            category: "其它",
+            run: run(() => workspaceFor(host.id).retry(binding.id)),
+          });
         actions.push({
           label: "在原工作区打开",
+          description: binding.name,
           icon: "ExternalLink",
           category: "其它",
           run: run(() =>
@@ -2343,9 +2354,9 @@ function HostBoard({
           }),
         });
       }
-      if (pane) {
+      if (pane && (!binding || pane.target.kind === "agent")) {
         actions.push({
-          label: "在原 workspace 打开",
+          label: binding ? "打开原会话" : "在原 workspace 打开",
           icon: "ExternalLink",
           category: "其它",
           run: run(() => {
@@ -2361,6 +2372,8 @@ function HostBoard({
               });
           }),
         });
+      }
+      if (pane) {
         actions.push({
           label: pane.followedBy ? "在 Deck 隐藏" : "关闭当前 Tab",
           icon: "X",
@@ -2398,6 +2411,7 @@ function HostBoard({
       closeAllTabs,
       closeGroup,
       host.id,
+      workspaceFailures,
       board.groups,
       board.panes,
       board.direction,

@@ -776,6 +776,7 @@ function MoreActions({
       <bridge.MenuItem
         key={action.label}
         accessibilityLabel={action.label}
+        description={action.description}
         aria-checked={action.selected}
         disabled={action.disabled}
         destructive={action.destructive}

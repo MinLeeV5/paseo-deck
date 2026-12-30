@@ -194,8 +194,12 @@ test("after window handoff a retry reacquires an unsupported source and rejects 
   await wait(30);
   assert.equal(opens, 0);
   busy = false;
+  const initial = controller.failures;
   controller.retry(join.bindingId);
-  await until(() => controller.failed(join.bindingId));
+  await until(() => controller.failures.has(join.bindingId));
+  const failed = controller.failures;
+  assert.equal(initial.size, 0);
+  assert.deepEqual([...failed], [join.bindingId]);
   assert.equal(board.groups[0].binding.epoch, 1);
   controller.retry(join.bindingId);
   await until(() => opens === 2);
@@ -206,7 +210,8 @@ test("after window handoff a retry reacquires an unsupported source and rejects 
   controller.retry(join.bindingId);
   await until(() => board.panes.length === 0);
   assert.equal(board.groups[0].binding.epoch, 2);
-  assert.ok(!controller.failed(join.bindingId));
+  assert.equal(controller.failures.size, 0);
+  assert.ok(failed.has(join.bindingId), "prior menu snapshots stay immutable");
 });
 
 test("one click binds a workspace without navigating or asking for a second confirmation", async (t) => {

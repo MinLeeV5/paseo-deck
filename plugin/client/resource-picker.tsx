@@ -110,6 +110,7 @@ type ResourceMode = (typeof tabs)[number]["mode"];
 export type PickerMode = ResourceMode | "new" | "new-terminal" | "menu";
 export type PaneMenuAction = {
   label: string;
+  description?: string;
   icon: string;
   run(): void;
   disabled?: boolean;
@@ -225,6 +226,7 @@ export function ResourcePicker(props: ResourcePickerProps) {
             theme={theme}
             disabled={action.disabled || busy}
             label={action.label}
+            hint={action.description}
             icon={action.icon}
             onPress={action.run}
             testID={`split-menu-action-${index}`}

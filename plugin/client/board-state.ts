@@ -105,8 +105,8 @@ export function workspaceFor(hostId: string) {
   if (!current) throw new Error("Deck 正在连接，请稍后重试。");
   return current;
 }
-export function useWorkspaceFailure(hostId: string, id?: string) {
-  const get = () => !!id && !!controllers.get(hostId)?.failed(id);
+export function useWorkspaceFailures(hostId: string) {
+  const get = () => controllers.get(hostId)?.failures;
   return useSyncExternalStore(
     (cb) => {
       sourceChanges.add(cb);
