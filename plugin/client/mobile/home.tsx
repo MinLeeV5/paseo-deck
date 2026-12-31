@@ -38,6 +38,9 @@ import {
   type MobileTheme,
 } from "./ui";
 
+// Paseo's compact header places a 48 dp back button 16 dp from the edge.
+const hostBackButtonInset = 16 + 48;
+
 type HomeProps = {
   board: Board;
   hostId: string;
@@ -318,7 +321,7 @@ export function MobileHome({
         style={[
           s.row,
           {
-            marginLeft: merged && !searching ? 58 : 0,
+            marginLeft: merged && !searching ? hostBackButtonInset : 0,
             paddingHorizontal: 8,
             paddingTop: merged ? 8 : 0,
             minHeight: merged ? overlap : 54,
