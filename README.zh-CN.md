@@ -5,7 +5,7 @@
 <p align="center"><strong>在一个 Paseo 窗口中，并排使用不同工作区的 Agent、终端和文件。</strong></p>
 
 <p align="center">
-  <a href="plugin/package.json"><img src="https://img.shields.io/badge/version-v1.10.0-1f6feb" alt="版本 v1.10.0" /></a>
+  <a href="plugin/package.json"><img src="https://img.shields.io/badge/version-v1.10.1-1f6feb" alt="版本 v1.10.1" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 及以上" /></a>
   <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="桌面、Web 与移动端" /></a>
 </p>

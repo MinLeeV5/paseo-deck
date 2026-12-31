@@ -5,7 +5,7 @@
 <p align="center"><strong>Agents, terminals, and files across workspaces, in one Paseo window.</strong></p>
 
 <p align="center">
-  <a href="plugin/package.json"><img src="https://img.shields.io/badge/version-v1.10.0-1f6feb" alt="Version v1.10.0" /></a>
+  <a href="plugin/package.json"><img src="https://img.shields.io/badge/version-v1.10.1-1f6feb" alt="Version v1.10.1" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 or later" /></a>
   <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="Desktop, Web, and mobile" /></a>
 </p>
