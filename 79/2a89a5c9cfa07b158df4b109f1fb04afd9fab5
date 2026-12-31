@@ -1,0 +1,31 @@
+plugin/client/mobile/home.tsx
+  a0b15625e880ce58 41-43,324
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "792a89a5c9cfa07b158df4b109f1fb04afd9fab5",
+  "prompts": {
+    "a0b15625e880ce58": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cb6e-3a71-7ec3-a167-9b990c11bd4b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 4,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/52139d9fe8aa426fa19d3817d9c414b654dca984b666b9b81a8d41881c1406ad",
+      "token_usage": {
+        "input_tokens": 85152,
+        "output_tokens": 8951,
+        "cache_read_tokens": 3724250,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
