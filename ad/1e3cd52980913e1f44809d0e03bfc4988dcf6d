@@ -1,0 +1,58 @@
+plugin/client/mobile/screen.tsx
+  79e8c68e8641fcd0 57-60,275-276,278,298-334,343,346,440,505-507,544,579,708,771-774,876-877,1076-1078,1173
+plugin/client/mobile/original-navigation.ts
+  79e8c68e8641fcd0 1-42
+tools/mobile-original-navigation.test.mjs
+  79e8c68e8641fcd0 1-102
+plugin/client/mobile/more.tsx
+  79e8c68e8641fcd0 304,405
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.9",
+  "base_commit_sha": "ad1e3cd52980913e1f44809d0e03bfc4988dcf6d",
+  "prompts": {
+    "79e8c68e8641fcd0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cb29-065e-7d83-b8d5-d0a7eb8a454c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 236,
+      "total_deletions": 81,
+      "accepted_lines": 209,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/69aad158994c27e84b2dc13c922f6c31797c00cb056d6051219479b652bea27f",
+      "token_usage": {
+        "input_tokens": 268758,
+        "output_tokens": 39129,
+        "cache_read_tokens": 27059944,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    },
+    "a0b15625e880ce58": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cb6e-3a71-7ec3-a167-9b990c11bd4b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "李伟民 <liweimin@cvte.com>",
+      "messages": [],
+      "total_additions": 4,
+      "total_deletions": 1,
+      "accepted_lines": 4,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/86eddf737d71ea8f20daa7275ef2f6f2b2ff354f4f12846f6848922a5ee8e20d",
+      "token_usage": {
+        "input_tokens": 85152,
+        "output_tokens": 8951,
+        "cache_read_tokens": 3724250,
+        "cache_creation_tokens": null,
+        "total_cost": null
+      }
+    }
+  }
+}
