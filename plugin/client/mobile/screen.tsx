@@ -289,18 +289,6 @@ function MobileHostDeck({
     setSheet(null);
     setError(null);
   }, []);
-  const handledEntry = useRef("");
-  useEffect(() => {
-    if (!params.bindingId) return;
-    const entry = `${params.bindingId}:${params.request ?? ""}`;
-    if (handledEntry.current === entry) return;
-    const target = workspaceEntry(board.groups, params.bindingId);
-    if (!target) return;
-    handledEntry.current = entry;
-    closeDrawer();
-    setLastGroup(target.groupId);
-    setView({ ...defaultHome, groupId: target.groupId });
-  }, [params.bindingId, params.request, board.groups, closeDrawer]);
   const parent = drawer?.type === "resource" ? drawer.parent : undefined;
   const backToParent = useCallback(
     (parent: MobileCard) => {
@@ -424,6 +412,36 @@ function MobileHostDeck({
         : { type: "unavailable", pane },
     );
   }
+
+  // Consume each join once, after the shared board contains its split or Tab.
+  const handledEntry = useRef("");
+  useEffect(() => {
+    if (params.bindingId) {
+      const entry = `workspace:${params.bindingId}:${params.request ?? ""}`;
+      if (handledEntry.current === entry) return;
+      const target = workspaceEntry(board.groups, params.bindingId);
+      if (!target) return;
+      handledEntry.current = entry;
+      closeDrawer();
+      setLastGroup(target.groupId);
+      setView({ ...defaultHome, groupId: target.groupId });
+      return;
+    }
+    if (!params.tabId) return;
+    const entry = `tab:${params.tabId}:${params.request ?? ""}`;
+    if (handledEntry.current === entry) return;
+    const item = items.get(params.tabId);
+    if (!item?.card) return;
+    handledEntry.current = entry;
+    openCard(item.pane, item.card);
+  }, [
+    params.bindingId,
+    params.tabId,
+    params.request,
+    board.groups,
+    closeDrawer,
+    items,
+  ]);
 
   // A review is a snapshot. New requests stay on the overview until the next
   // pass, and swiping normally leaves review mode. Only Paseo handles approval.

@@ -5,7 +5,7 @@
 <p align="center"><strong>在一个 Paseo 窗口中，并排使用不同工作区的 Agent、终端和文件。</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.8.1"><img src="https://img.shields.io/badge/version-v1.8.1-1f6feb" alt="版本 v1.8.1" /></a>
+  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.9.0"><img src="https://img.shields.io/badge/version-v1.9.0-1f6feb" alt="版本 v1.9.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 及以上" /></a>
   <a href="#支持范围与兼容性"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="桌面、Web 与移动端" /></a>
 </p>
@@ -54,10 +54,10 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 末尾的 `:plugin` 指定仓库中的插件目录。Paseo 会自行下载源码，无需手动克隆仓库或安装依赖。
 
-发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.8.1**：
+发布版本采用语义化版本号和对应的 Git 标签。首次安装时，可明确选择 **v1.9.0**：
 
 ```bash
-paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.8.1
+paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.9.0
 ```
 
 点击侧栏 **Paseo Deck**，或在 Command Center（`⌘K` / `Ctrl+K`）中搜索 **Paseo Deck**。插件 ID 为 `paseo-deck`，当前插件菜单使用简体中文。
@@ -84,7 +84,7 @@ Project 行尾的 **`＋`** 用于新建 Workspace，成功后在所选分屏直
 
 右键网页、共享链接或文件预览 Tab，选择 **使用默认浏览器打开**，即可在系统默认浏览器中打开该页面并保留原 Tab。空白页和没有可用 HTTP(S) 地址的网页会禁用此选项。
 
-在桌面 Deck 的 Agent 对话里，点击工作区内的 HTML 文件链接或文件卡片，即可在当前分屏新建浏览器 Tab，原会话会保留。再次点击同一文件会切回已有预览。带行号的链接会定位到源码。
+在桌面 Deck 的 Agent 对话里，点击工作区内的文件链接或文件卡片，即可在当前分屏新建 Deck Tab，原会话会保留。HTML、图片、PDF 和音视频会在浏览器 Tab 中预览；文本、Markdown 等文件会在文件 Tab 中打开，带行号的链接会定位到对应行。再次点击同一文件会切回已有 Tab。
 
 也可以右键工作区中的 HTML 文件 Tab，选择 **在浏览器中打开**。预览读取已保存的文件，支持工作区内的相对路径、样式、脚本和图片，单个文件上限为 32 MB。预览 Tab 随布局同步，重新打开时会向主机获取新地址。
 
@@ -146,6 +146,8 @@ Agent Tab 在工作区图标上叠加 Paseo 原生状态：运行时转圈、新
 在桌面 Deck 的浏览器 Tab 菜单选择 **同步此网页链接**，也可以在移动端选定 Workspace 后输入已有网页的 HTTP(S) 地址。链接可在设备浏览器中打开。
 
 ## 从原生页面加入 Deck
+
+在桌面端和移动端的 Agent 输入框上方都提供「加入 Deck」气泡（移动端需要 Paseo **0.20.0+**）；已加入 Deck 的 Agent 不显示该气泡。点击后会把当前会话加入 Deck，并按设置立即切换到对应 Tab（移动端直接进入该 Agent 的 Deck 抽屉）或在原页面静默加入。
 
 在 Paseo **0.16.0+** 中，打开 Command Center 并选择 **将当前 Agent 加入 Deck**，沿用单个会话的分屏与跳转偏好。
 

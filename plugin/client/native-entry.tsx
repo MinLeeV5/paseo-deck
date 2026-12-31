@@ -10,12 +10,13 @@ import {
   type PluginNewWorkspaceItemProps,
   type PluginWorkspaceRowBadgeItemProps,
 } from "@getpaseo/plugin/client";
+import * as PluginUi from "@getpaseo/plugin/client/ui";
 import {
-  Select,
-  WorkspaceRowBadge,
-  useToast,
-} from "@getpaseo/plugin/client/ui";
-import { useEffect, useSyncExternalStore, useState } from "react";
+  useEffect,
+  useSyncExternalStore,
+  useState,
+  type ComponentType,
+} from "react";
 import { Platform } from "react-native";
 import {
   MAX_SPLITS,
@@ -42,6 +43,30 @@ import {
 
 import { readDeckSettings, subscribeDeckSettings } from "./settings-state";
 
+const { Select, WorkspaceRowBadge, useToast } = PluginUi;
+type ComposerPillItemProps = {
+  host: { id: string; label?: string };
+  workspaceId: string;
+  agentId: string;
+};
+type ComposerPillItemClient = PluginClientContext & {
+  addComposerPillItem?: (contribution: {
+    id: string;
+    title: string;
+    Component: ComponentType<ComposerPillItemProps>;
+  }) => () => void;
+};
+const ComposerPill = (
+  PluginUi as typeof PluginUi & {
+    ComposerPill?: ComponentType<{
+      icon: unknown;
+      label: string;
+      title?: string;
+      onPress(): void | Promise<void>;
+    }>;
+  }
+).ComposerPill;
+
 const requestId = () =>
   `native-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -50,7 +75,33 @@ export function installNativeDeckEntries(
   connectBoard: (hostId: string) => void,
   connectSettings?: (hostId: string) => void,
 ) {
-  if (Platform.OS !== "web") return { connect: () => {}, dispose: () => {} };
+  const canObserveComposer = typeof client.addComposerItem === "function";
+  const addComposerPillItem = (client as ComposerPillItemClient)
+    .addComposerPillItem;
+  const canAddDeclarativePill =
+    typeof addComposerPillItem === "function" &&
+    typeof ComposerPill === "function";
+  const useImperativePills =
+    typeof client.addComposerPill === "function" && !canAddDeclarativePill;
+  const canAddPill =
+    typeof client.addComposerPill === "function" || canAddDeclarativePill;
+  const canAddNewWorkspace =
+    typeof client.addNewWorkspaceItem === "function" &&
+    typeof useNewWorkspace === "function" &&
+    typeof Select === "function";
+  const canAddBadge =
+    typeof client.addWorkspaceRowBadgeItem === "function" &&
+    Boolean(WorkspaceRowBadge);
+  const canAddCommandCenter = typeof client.addCommandCenterItem === "function";
+  if (
+    Platform.OS !== "web" &&
+    !canObserveComposer &&
+    !canAddPill &&
+    !canAddNewWorkspace &&
+    !canAddBadge &&
+    !canAddCommandCenter
+  )
+    return { connect: () => {}, dispose: () => {} };
   const clientId = requestId();
   const cleanups: (() => void)[] = [];
   const releases: (() => Promise<void>)[] = [];
@@ -163,7 +214,7 @@ export function installNativeDeckEntries(
     }
   };
   const syncAgentButton = (agent: PaseoAgent) => {
-    if (!hostId || typeof client.addComposerPill !== "function") return;
+    if (!hostId || !useImperativePills) return;
     if (!agent.workspaceId || agent.archivedAt || agent.background) {
       removeAgentButton(agent.id);
       return;
@@ -278,11 +329,12 @@ export function installNativeDeckEntries(
         </button>
       );
     }
-    cleanups.push(
-      installWorkspaceRowButton(id, AddWorkspace, () =>
-        client.rpc(bridgeInfoRpc, {}),
-      ),
-    );
+    if (Platform.OS === "web")
+      cleanups.push(
+        installWorkspaceRowButton(id, AddWorkspace, () =>
+          client.rpc(bridgeInfoRpc, {}),
+        ),
+      );
     const applyAgent = (agent: PaseoAgent) => {
       if (stopped) return;
       const previous = agents.get(agent.id);
@@ -417,6 +469,46 @@ export function installNativeDeckEntries(
         if (!stopped) notifyError(error);
       });
   };
+  function JoinDeckPill({ host, workspaceId, agentId }: ComposerPillItemProps) {
+    const toast = useToast();
+    const board = useSyncExternalStore(
+      subscribeBoardSnapshot,
+      () => readBoardSnapshot(host.id),
+      () => readBoardSnapshot(host.id),
+    );
+    useEffect(() => {
+      notifyError = (error) =>
+        toast.error(error instanceof Error ? error.message : String(error));
+      notifyInfo = (message) => toast.show(message, { variant: "success" });
+      ensureHost(host.id);
+    }, [host.id, toast]);
+    if (!workspaceId || !agentId || isAgentInDeck(board, host.id, agentId))
+      return null;
+    if (!ComposerPill) return null;
+    return (
+      <ComposerPill
+        icon={DeckIcon}
+        label="加入 Deck"
+        title="加入 Deck"
+        onPress={() => {
+          const current: Pick<PaseoAgent, "id" | "workspaceId" | "title"> =
+            agents.get(agentId) ?? {
+              id: agentId,
+              workspaceId,
+              title: null,
+            };
+          const prefs = readDeckSettings(host.id);
+          const shouldSwitch = prefs.nativeJoinBehavior === "switch";
+          try {
+            join(current, prefs.nativeJoinDestination, shouldSwitch);
+            if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+          } catch (error) {
+            notifyError(error);
+          }
+        }}
+      />
+    );
+  }
   function ObserveNativeHost({ host }: PluginComposerItemProps) {
     const toast = useToast();
     useEffect(() => {
@@ -446,7 +538,9 @@ export function installNativeDeckEntries(
           { value: "auto", label: "自动分配分屏" },
           { value: "current", label: "添加到当前分屏" },
           { value: "new", label: "添加到新分屏" },
-          { value: "workspace", label: "整个工作区（独立分屏）" },
+          ...(Platform.OS === "web"
+            ? [{ value: "workspace", label: "整个工作区（独立分屏）" }]
+            : []),
         ]}
         onValueChange={async ({ value }) => {
           if (value === "workspace") {
@@ -495,8 +589,17 @@ export function installNativeDeckEntries(
       />
     ) : null;
   }
+  if (canAddDeclarativePill) {
+    cleanups.push(
+      addComposerPillItem!({
+        id: "join-deck",
+        title: "加入 Deck",
+        Component: JoinDeckPill,
+      }),
+    );
+  }
   // Render nothing in the toolbar: observing the native host must not take up space.
-  if (typeof client.addComposerItem === "function") {
+  if (canObserveComposer) {
     cleanups.push(
       client.addComposerItem({
         id: "deck-native-host",
@@ -504,11 +607,7 @@ export function installNativeDeckEntries(
       }),
     );
   }
-  if (
-    typeof client.addNewWorkspaceItem === "function" &&
-    typeof useNewWorkspace === "function" &&
-    typeof Select === "function"
-  ) {
+  if (canAddNewWorkspace) {
     cleanups.push(
       client.addNewWorkspaceItem({
         id: "deck-destination",
@@ -516,10 +615,7 @@ export function installNativeDeckEntries(
       }),
     );
   }
-  if (
-    typeof client.addWorkspaceRowBadgeItem === "function" &&
-    WorkspaceRowBadge
-  ) {
+  if (canAddBadge) {
     cleanups.push(
       client.addWorkspaceRowBadgeItem({
         id: "deck-membership",
@@ -529,49 +625,53 @@ export function installNativeDeckEntries(
       }),
     );
   }
-  cleanups.push(
-    client.addCommandCenterItem({
-      id: "add-agent-to-deck",
-      title: "将当前 Agent 加入 Deck",
-      icon: DeckIcon,
-      context: "agent",
-      onSelect({ agent }) {
-        ensureHost(agent.hostId);
-        const prefs = readDeckSettings(agent.hostId);
-        const shouldSwitch = prefs.nativeJoinBehavior === "switch";
-        try {
-          join(
-            {
-              id: agent.id,
-              workspaceId: agent.workspaceId,
-              title: agent.title,
-            },
-            prefs.nativeJoinDestination,
-            shouldSwitch,
+  if (canAddCommandCenter) {
+    cleanups.push(
+      client.addCommandCenterItem({
+        id: "add-agent-to-deck",
+        title: "将当前 Agent 加入 Deck",
+        icon: DeckIcon,
+        context: "agent",
+        onSelect({ agent }) {
+          ensureHost(agent.hostId);
+          const prefs = readDeckSettings(agent.hostId);
+          const shouldSwitch = prefs.nativeJoinBehavior === "switch";
+          try {
+            join(
+              {
+                id: agent.id,
+                workspaceId: agent.workspaceId,
+                title: agent.title,
+              },
+              prefs.nativeJoinDestination,
+              shouldSwitch,
+            );
+            if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
+          } catch (error) {
+            notifyError(error);
+          }
+        },
+      }),
+    );
+  }
+  if (canAddCommandCenter && Platform.OS === "web") {
+    cleanups.push(
+      client.addCommandCenterItem({
+        id: "add-workspace-to-deck",
+        title: "将当前工作区加入 Deck",
+        icon: DeckIcon,
+        context: "workspace",
+        onSelect({ workspace }) {
+          ensureHost(workspace.hostId);
+          void requestWorkspace(
+            workspace.hostId,
+            workspace.id,
+            workspace.title ?? workspace.name,
           );
-          if (!shouldSwitch) notifyInfo("已加入 Paseo Deck");
-        } catch (error) {
-          notifyError(error);
-        }
-      },
-    }),
-  );
-  cleanups.push(
-    client.addCommandCenterItem({
-      id: "add-workspace-to-deck",
-      title: "将当前工作区加入 Deck",
-      icon: DeckIcon,
-      context: "workspace",
-      onSelect({ workspace }) {
-        ensureHost(workspace.hostId);
-        void requestWorkspace(
-          workspace.hostId,
-          workspace.id,
-          workspace.title ?? workspace.name,
-        );
-      },
-    }),
-  );
+        },
+      }),
+    );
+  }
   return {
     connect: ensureHost,
     dispose() {
