@@ -270,6 +270,11 @@ test("mobile native hosts get the Add to Deck composer pill and native entries",
       calls.commandCenterItems.some(({ id }) => id === "add-agent-to-deck"),
       `${platform}: Command Center action registers`,
     );
+    assert.equal(
+      calls.commandCenterItems.some(({ id }) => id === "add-workspace-to-deck"),
+      false,
+      `${platform}: whole-workspace binding requires a desktop layout source`,
+    );
   };
 
   for (const platform of ["ios", "android"]) {
@@ -294,6 +299,14 @@ test("mobile native hosts get the Add to Deck composer pill and native entries",
       };
       const rendered = item.Component(props);
       await new Promise((resolve) => setTimeout(resolve, 20));
+      const field = modern.calls.newWorkspaceItems[0].Component({
+        host: props.host,
+      });
+      assert.deepEqual(
+        field.props.options.map(({ value }) => value),
+        ["none", "auto", "current", "new"],
+        `${platform}: only single-Agent destinations are available`,
+      );
       assert.equal(rendered.type, modern.ComposerPill);
       assert.equal(rendered.props.label, "加入 Deck");
       assert.equal(rendered.props.title, "加入 Deck");

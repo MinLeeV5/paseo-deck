@@ -84,6 +84,10 @@ export function createBoardStore(
 ) {
   const boards = new Map<string, Board>();
   const focus = new Map<string, string>();
+  const lastFree = new Map<string, string>();
+  const before = new Set<
+    (hostId: string, previous: Board, next: Board) => void
+  >();
   const listeners = new Set<() => void>();
   const read = (hostId: string) => {
     let board = boards.get(hostId);
@@ -95,12 +99,21 @@ export function createBoardStore(
   };
   const replace = (hostId: string, board: Board) => {
     if (read(hostId) === board) return board;
+    for (const callback of before) callback(hostId, read(hostId), board);
     boards.set(hostId, board);
     for (const listener of listeners) listener();
     return board;
   };
   return {
     read,
+    beforeReplace(
+      callback: (hostId: string, previous: Board, next: Board) => void,
+    ) {
+      before.add(callback);
+      return () => {
+        before.delete(callback);
+      };
+    },
     replace,
     publish(hostId: string, board: Board) {
       const previous = read(hostId);
@@ -119,8 +132,11 @@ export function createBoardStore(
       };
     },
     readFocus: (hostId: string) => focus.get(hostId),
+    lastFree: (hostId: string) => lastFree.get(hostId),
     rememberFocus: (hostId: string, groupId: string) => {
       focus.set(hostId, groupId);
+      if (read(hostId).groups.some((g) => g.id === groupId && !g.binding))
+        lastFree.set(hostId, groupId);
     },
   };
 }

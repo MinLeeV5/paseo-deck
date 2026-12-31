@@ -124,7 +124,7 @@ export function SplitMap({
                 accessible={!dense}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={`分屏 ${i + 1}，${group.tabIds.length} 项`}
+                accessibilityLabel={`分屏 ${i + 1}，${group.tabIds.length} 项${group.binding ? "，已绑定 " + group.binding.name : ""}`}
                 testID={`mobile-map-${group.id}`}
                 onPress={() => onSelect(group.id)}
                 style={({ pressed }) => ({
@@ -161,7 +161,9 @@ export function SplitMap({
                     numberOfLines={1}
                     style={[s.caption, { color: colors.foregroundMuted }]}
                   >
-                    {group.tabIds.length} 项
+                    {group.binding
+                      ? "已绑定 " + group.binding.name
+                      : group.tabIds.length + " 项"}
                   </Text>
                 )}
               </Pressable>
@@ -173,7 +175,7 @@ export function SplitMap({
           <MobileAction
             key={g.id}
             theme={theme}
-            label={`分屏 ${i + 1} · ${g.tabIds.length} 项`}
+            label={`分屏 ${i + 1} · ${g.tabIds.length} 项${g.binding ? " · 已绑定 " + g.binding.name : ""}`}
             icon={g.id === selected ? "Check" : undefined}
             onPress={() => onSelect(g.id)}
           />

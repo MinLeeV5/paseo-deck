@@ -23,6 +23,7 @@ import {
   type MobileFileContents,
 } from "../../shared/mobile-deck";
 import { bridgeInfoRpc } from "../../shared/bridge";
+import { afterSave, writeDraft, type FileDraft } from "./file-drafts";
 import { isPreviewablePath } from "../../shared/file-preview";
 import { OpenFileInBrowser } from "../file-preview";
 import type { Pane, Target } from "../../shared/model";
@@ -327,8 +328,6 @@ export function MobileTerminal({
   );
 }
 
-export type FileDraft = { original: MobileFileContents; text: string };
-
 export function MobileFile({
   path,
   workspaceId,
@@ -351,6 +350,8 @@ export function MobileFile({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [discard, setDiscard] = useState<FileDraft>();
+  const toast = PluginUi.useToast();
   const cache = useQueryClient();
   const readFile = useRpc(readMobileFileRpc);
   const writeFile = useRpc(writeMobileFileRpc);
@@ -368,33 +369,16 @@ export function MobileFile({
     setSaving(true);
     setMessage(null);
     try {
-      const value = await writeFile({
-        path,
-        workspaceId,
-        text: draft.text,
-        modifiedAt: draft.original.modifiedAt,
-        revision: draft.original.revision,
-      });
-      if (value.status === "conflict") {
+      const saved = await writeDraft({ workspaceId, path }, draft, writeFile);
+      if (!saved) {
         setConflict(true);
         setMessage("原文件已被修改，草稿已保留。可查看最新内容后合并。");
         void file.refetch();
         return;
       }
       await cache.cancelQueries({ queryKey: key });
-      const saved = {
-        text: draft.text,
-        modifiedAt: value.modifiedAt,
-        revision: value.revision,
-      };
       cache.setQueryData<MobileFileContents>(key, saved);
-      onChangeDraft((current) => {
-        if (!current || current === draft || current.text === saved.text)
-          return undefined;
-        return current.original === draft.original
-          ? { ...current, original: saved }
-          : current;
-      });
+      onChangeDraft((current) => afterSave(current, draft, saved));
       setEditing(false);
       setMessage("已保存到原文件。");
     } catch (error) {
@@ -437,6 +421,66 @@ export function MobileFile({
       )}
       {!message && file.error && (
         <MobileMessage theme={theme} error text={file.error.message} />
+      )}
+      {draft && (
+        <View style={[s.row, s.pageInset, { flexWrap: "wrap" }]}>
+          {discard === draft ? (
+            <>
+              <MobileAction
+                theme={theme}
+                label="确认放弃修改"
+                testID="mobile-file-discard-confirm"
+                disabled={saving}
+                onPress={() => {
+                  onChangeDraft((current) =>
+                    current === discard ? undefined : current,
+                  );
+                  setDiscard(undefined);
+                  setEditing(false);
+                  setConflict(false);
+                  setMessage(null);
+                }}
+              />
+              <MobileAction
+                theme={theme}
+                label="取消"
+                onPress={() => setDiscard(undefined)}
+              />
+            </>
+          ) : (
+            <>
+              {typeof PluginUi.copyText === "function" && (
+                <MobileAction
+                  theme={theme}
+                  label="复制草稿"
+                  icon="Copy"
+                  testID="mobile-file-copy"
+                  onPress={() =>
+                    void PluginUi.copyText(draft.text).then(
+                      () => toast.show("草稿已复制"),
+                      () => toast.error("复制失败，请长按文本复制。"),
+                    )
+                  }
+                />
+              )}
+              <MobileAction
+                theme={theme}
+                label="放弃修改"
+                disabled={saving}
+                testID="mobile-file-discard"
+                onPress={() => setDiscard(draft)}
+              />
+              {file.isError && (
+                <MobileAction
+                  theme={theme}
+                  label="重试读取"
+                  busy={file.isFetching}
+                  onPress={() => void file.refetch()}
+                />
+              )}
+            </>
+          )}
+        </View>
       )}
       {editing && !conflict ? (
         <TextInput
@@ -527,7 +571,7 @@ export function MobileFile({
             />
             <MobileAction
               theme={theme}
-              label="保存文件"
+              label={message && draft ? "重试保存" : "保存文件"}
               primary
               disabled={!draft}
               busy={saving}

@@ -1,3 +1,4 @@
+import { installSidebarWorkspaceAction } from "./sidebar-workspace";
 import { Platform, type ScrollView } from "react-native";
 import type { DeckDestination, TabGroup } from "../shared/model";
 import type { NativeBridge } from "./native-types";
@@ -206,6 +207,52 @@ export function installNativePluginListIcon(
     scheduleFrame: (callback) => window.requestAnimationFrame(callback),
     cancelFrame: (id) => window.cancelAnimationFrame(id),
   });
+}
+
+// A menu is only mounted for the hovered native row. The additional sibling
+// sorts before archive, keeping both native buttons at their original offsets.
+export function installWorkspaceRowButton(
+  hostId: string,
+  Button: ComponentType<{ workspaceId: string }>,
+  fallback: () => Promise<BridgeInfo>,
+) {
+  let disposed = false;
+  let cleanup: (() => void) | undefined;
+  void loadNativeBridge(fallback)
+    .then((bridge) => {
+      const id = bridge.moduleIds.SidebarWorkspaceMenu;
+      if (disposed || id === undefined || !window.__r) return;
+      const remove = installSidebarWorkspaceAction(
+        window.__r(id),
+        hostId,
+        Button,
+      );
+      const sheet = document.createElement("style");
+      sheet.textContent = `
+     [data-paseo-deck-join] {
+       order:-1; display:flex; align-items:center; justify-content:center;
+       flex:none; width:18px; height:18px; margin:0 8px 0 0; padding:0;
+       border:none; border-radius:4px; background:transparent; cursor:pointer;
+     }
+     [data-paseo-deck-join]:hover {background:color-mix(in srgb,currentColor 9%,transparent)}
+     [data-paseo-deck-join]:disabled {cursor:progress;opacity:.5}
+     [data-testid="sidebar-workspace-trailing-scrim"]:has(+ * > [data-paseo-deck-join]) {
+       transform-origin:right center;transform:scaleX(1.36);
+     }
+    `;
+      document.head.appendChild(sheet);
+      cleanup = () => {
+        remove();
+        sheet.remove();
+      };
+    })
+    .catch(() => {
+      /* Keep the workspace command on builds without this optional menu. */
+    });
+  return () => {
+    disposed = true;
+    cleanup?.();
+  };
 }
 
 export async function loadNativeBridge(
@@ -1591,4 +1638,17 @@ export function focusConversation(tabId: string): Promise<void> {
       resolve();
     });
   });
+}
+
+export function workspaceLocks() {
+  if (Platform.OS !== "web" || typeof navigator === "undefined") return null;
+  return (
+    (navigator as { locks?: import("./workspace-writer").LockProvider })
+      .locks ?? null
+  );
+}
+export function listenForLocalBoard(listener: () => void) {
+  if (Platform.OS !== "web" || typeof window === "undefined") return () => {};
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
 }

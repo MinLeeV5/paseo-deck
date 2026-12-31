@@ -7,6 +7,7 @@ import { z } from "zod";
 import { deckDestinationSchema } from "./model.ts";
 
 export const deckPreferencesSchema = z.object({
+  // Retain these three legacy keys for older clients. Deck closes are view-only.
   agentTabCloseAction: z.enum(["remove", "archive"]).default("remove"),
   terminalTabCloseAction: z.enum(["remove", "kill"]).default("remove"),
   confirmRemoveRunningAgentTab: z.boolean().default(true),
@@ -100,8 +101,7 @@ export function shouldConfirmCloseAction(
     "confirmRemoveRunningAgentTab" | "destructiveCloseConfirmation"
   >,
 ): boolean {
-  if (kind === "remove_agent")
-    return running && prefs.confirmRemoveRunningAgentTab;
+  if (kind === "remove_agent") return false;
   if (kind === "archive_agent")
     return (
       prefs.destructiveCloseConfirmation === "always" ||

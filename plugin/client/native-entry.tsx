@@ -1,3 +1,7 @@
+import { focusOpenDeck, workspaceBadgeLabel } from "./workspace-join";
+import { bridgeInfoRpc } from "../shared/bridge";
+import { installWorkspaceRowButton, workspaceLocks } from "./web";
+import { workspaceLabel } from "./directory";
 import {
   useNewWorkspace,
   type PluginButtonRegistration,
@@ -7,21 +11,29 @@ import {
   type PluginWorkspaceRowBadgeItemProps,
 } from "@getpaseo/plugin/client";
 import * as PluginUi from "@getpaseo/plugin/client/ui";
-import { useEffect, useSyncExternalStore, type ComponentType } from "react";
+import {
+  useEffect,
+  useSyncExternalStore,
+  useState,
+  type ComponentType,
+} from "react";
+import { Platform } from "react-native";
 import {
   MAX_SPLITS,
   removeWorkspaceTabs,
   type DeckDestination,
 } from "../shared/model";
 import { DeckIcon } from "./deck-icon";
-import { isAgentInDeck, workspaceDeckGroups } from "./deck-entry";
+import { isAgentInDeck } from "./deck-entry";
 import { createWorkspaceAutoTitles } from "./workspace-auto-title";
 import type { PaseoAgent, PaseoWorkspace } from "./paseo-types";
 import {
   editBoard,
   joinAgentToDeck,
   readBoardSnapshot,
+  rememberBoardFocus,
   subscribeBoardSnapshot,
+  workspaceFor,
 } from "./board-state";
 import {
   NATIVE_DECK_JOIN,
@@ -82,13 +94,14 @@ export function installNativeDeckEntries(
     Boolean(WorkspaceRowBadge);
   const canAddCommandCenter = typeof client.addCommandCenterItem === "function";
   if (
+    Platform.OS !== "web" &&
     !canObserveComposer &&
     !canAddPill &&
     !canAddNewWorkspace &&
     !canAddBadge &&
     !canAddCommandCenter
   )
-    return () => {};
+    return { connect: () => {}, dispose: () => {} };
   const clientId = requestId();
   const cleanups: (() => void)[] = [];
   const releases: (() => Promise<void>)[] = [];
@@ -137,6 +150,68 @@ export function installNativeDeckEntries(
         screenId: "main",
         params: { tabId: paneId, request: requestId() },
       });
+  };
+  let latestWorkspaceRequest = "";
+  const joinWorkspace = async (
+    host: string,
+    workspaceId: string,
+    name: string,
+    waitForCreation = false,
+  ) => {
+    const request = requestId();
+    latestWorkspaceRequest = request;
+    for (let n = 0; ; n++) {
+      if (
+        stopped ||
+        host !== hostId ||
+        (waitForCreation && !workspaces.has(workspaceId))
+      )
+        return;
+      let groupId: string;
+      try {
+        groupId = await workspaceFor(host).join(workspaceId, name);
+      } catch (error) {
+        if (
+          !waitForCreation ||
+          n === 11 ||
+          !(error instanceof Error) ||
+          !/尚未就绪|正在连接/.test(error.message)
+        )
+          throw error;
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        continue;
+      }
+      if (stopped || host !== hostId || request !== latestWorkspaceRequest)
+        return;
+      const binding = readBoardSnapshot(host).groups.find(
+        (g) => g.id === groupId,
+      )?.binding;
+      if (binding?.workspaceId !== workspaceId) return;
+      rememberBoardFocus(host, groupId);
+      if (focusOpenDeck(host, binding.id)) return;
+      client.openScreen({
+        screenId: "main",
+        params: { bindingId: binding.id, request },
+      });
+      return;
+    }
+  };
+  const requestWorkspace = async (
+    host: string,
+    workspaceId: string,
+    fallbackName?: string,
+  ) => {
+    if (stopped || host !== hostId) return;
+    const workspace = workspaces.get(workspaceId);
+    try {
+      await joinWorkspace(
+        host,
+        workspaceId,
+        workspace ? workspaceLabel(workspace) : (fallbackName ?? workspaceId),
+      );
+    } catch (error) {
+      if (!stopped) notifyError(error);
+    }
   };
   const syncAgentButton = (agent: PaseoAgent) => {
     if (!hostId || !useImperativePills) return;
@@ -193,6 +268,15 @@ export function installNativeDeckEntries(
           `加入 Deck 失败：${error instanceof Error ? error.message : String(error)}。可通过命令中心重试。`,
         ),
       ),
+    (workspace) => {
+      if (hostId)
+        return joinWorkspace(
+          hostId,
+          workspace.id,
+          workspaceLabel(workspace),
+          true,
+        );
+    },
   );
   const automaticTitles = createWorkspaceAutoTitles(
     (id) => client.paseo.workspaces.ref(id),
@@ -211,6 +295,46 @@ export function installNativeDeckEntries(
     hostId = id;
     connectSettings?.(id);
     connectBoard(id);
+    function AddWorkspace({ workspaceId }: { workspaceId: string }) {
+      const bound = useSyncExternalStore(subscribeBoardSnapshot, () =>
+        readBoardSnapshot(id).groups.some(
+          (g) => g.binding?.workspaceId === workspaceId,
+        ),
+      );
+      const [busy, setBusy] = useState(false);
+      if (bound || stopped) return null;
+      const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
+      const label = "将工作区加入 Deck";
+      return (
+        <button
+          type="button"
+          data-paseo-deck-join={workspaceId}
+          aria-label={label}
+          title={label}
+          disabled={busy}
+          onPointerDown={stop}
+          onMouseDown={stop}
+          onPointerUp={stop}
+          onKeyDown={stop}
+          onKeyUp={stop}
+          onClick={(event) => {
+            stop(event);
+            setBusy(true);
+            void requestWorkspace(id, workspaceId).finally(() =>
+              setBusy(false),
+            );
+          }}
+        >
+          <DeckIcon size={18} color="currentColor" />
+        </button>
+      );
+    }
+    if (Platform.OS === "web")
+      cleanups.push(
+        installWorkspaceRowButton(id, AddWorkspace, () =>
+          client.rpc(bridgeInfoRpc, {}),
+        ),
+      );
     const applyAgent = (agent: PaseoAgent) => {
       if (stopped) return;
       const previous = agents.get(agent.id);
@@ -222,7 +346,27 @@ export function installNativeDeckEntries(
     };
     const applyWorkspace = (workspace: PaseoWorkspace) => {
       if (stopped) return;
+      const old = workspaces.get(workspace.id);
+      if (
+        old?.syncSeq !== undefined &&
+        workspace.syncSeq !== undefined &&
+        workspace.syncSeq < old.syncSeq
+      )
+        return;
       workspaces.set(workspace.id, workspace);
+      const b = readBoardSnapshot(id).groups.find(
+        (g) => g.binding?.workspaceId === workspace.id,
+      )?.binding;
+      const name = workspaceLabel(workspace);
+      if (b && b.name !== name)
+        editBoard(id, (current) => ({
+          ...current,
+          groups: current.groups.map((g) =>
+            g.binding?.id === b.id
+              ? { ...g, binding: { ...g.binding, name } }
+              : g,
+          ),
+        }));
       automatic.workspace(workspace);
       automaticTitles.workspace(workspace);
     };
@@ -301,13 +445,21 @@ export function installNativeDeckEntries(
               )
                 return;
               const workspaceId = message.payload.id;
-              try {
-                editBoard(id, (current) =>
-                  removeWorkspaceTabs(current, id, workspaceId),
-                );
-              } catch (error) {
-                notifyError(error);
-              }
+              void client.paseo.workspaces
+                .ref(workspaceId)
+                .refresh()
+                .then((latest) => {
+                  if (!stopped && hostId === id && latest === null)
+                    editBoard(id, (current) =>
+                      removeWorkspaceTabs(current, id, workspaceId, {
+                        keepEmptyGroups:
+                          readDeckSettings(id).emptySplitBehavior === "keep",
+                      }),
+                    );
+                })
+                .catch(() => {
+                  /* A failed query is not a deletion. */
+                });
             },
           }),
         );
@@ -386,8 +538,21 @@ export function installNativeDeckEntries(
           { value: "auto", label: "自动分配分屏" },
           { value: "current", label: "添加到当前分屏" },
           { value: "new", label: "添加到新分屏" },
+          ...(Platform.OS === "web"
+            ? [{ value: "workspace", label: "整个工作区（独立分屏）" }]
+            : []),
         ]}
         onValueChange={async ({ value }) => {
+          if (value === "workspace") {
+            const groups = readBoardSnapshot(host.id).groups;
+            if (!workspaceLocks())
+              throw new Error("此设备不支持实时绑定，可选择仅加入首个 Agent。");
+            if (
+              groups.length >= MAX_SPLITS &&
+              !groups.some((g) => !g.binding && !g.tabIds.length)
+            )
+              throw new Error("请先腾出一个自由分屏");
+          }
           if (
             value === "new" &&
             readBoardSnapshot(host.id).groups.length >= MAX_SPLITS
@@ -404,18 +569,23 @@ export function installNativeDeckEntries(
     );
   }
   function DeckBadge({ host, workspaceId }: PluginWorkspaceRowBadgeItemProps) {
-    useEffect(() => ensureHost(host.id), [host.id]);
+    const toast = useToast();
+    useEffect(() => {
+      notifyError = (error) =>
+        toast.error(error instanceof Error ? error.message : String(error));
+      ensureHost(host.id);
+    }, [host.id, toast]);
     const board = useSyncExternalStore(
       subscribeBoardSnapshot,
       () => readBoardSnapshot(host.id),
       () => readBoardSnapshot(host.id),
     );
-    const groups = workspaceDeckGroups(board, host.id, workspaceId);
-    return groups.length ? (
+    const label = workspaceBadgeLabel(board, host.id, workspaceId);
+    return label ? (
       <WorkspaceRowBadge
         icon={DeckIcon}
-        label={`Deck ${groups.join(", ")}`}
-        accessibilityLabel={`已加入 Deck，位于分屏 ${groups.join("、")}`}
+        label={label}
+        accessibilityLabel={label}
       />
     ) : null;
   }
@@ -484,9 +654,30 @@ export function installNativeDeckEntries(
       }),
     );
   }
-  return () => {
-    stopped = true;
-    for (const cleanup of cleanups.reverse()) cleanup();
-    for (const release of releases) void release().catch(console.error);
+  if (canAddCommandCenter && Platform.OS === "web") {
+    cleanups.push(
+      client.addCommandCenterItem({
+        id: "add-workspace-to-deck",
+        title: "将当前工作区加入 Deck",
+        icon: DeckIcon,
+        context: "workspace",
+        onSelect({ workspace }) {
+          ensureHost(workspace.hostId);
+          void requestWorkspace(
+            workspace.hostId,
+            workspace.id,
+            workspace.title ?? workspace.name,
+          );
+        },
+      }),
+    );
+  }
+  return {
+    connect: ensureHost,
+    dispose() {
+      stopped = true;
+      for (const cleanup of cleanups.reverse()) cleanup();
+      for (const release of releases) void release().catch(console.error);
+    },
   };
 }

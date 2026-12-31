@@ -11,24 +11,21 @@ import {
 } from "react";
 import { BackHandler, Platform, Pressable, Text, View } from "react-native";
 import { OpenFileInBrowser } from "../file-preview";
-import {
-  mobileCardKind,
-  mobileCardKey,
-  type MobileCard,
-} from "../../shared/mobile-deck";
+import { mobileCardKind, type MobileCard } from "../../shared/mobile-deck";
 import { paneFromMobileCard } from "../../shared/board-sync";
 import {
   activateTab,
-  closeBoardTabs,
+  MAX_SPLITS,
   removeEmptyGroup,
   type TabGroup,
-  addPane,
+  type WorkspaceBinding,
   moveTab,
-  removeTab,
+  type SourceEntry,
   resourceKey,
   type Pane,
   type Target,
 } from "../../shared/model";
+import type { PaseoWorkspace } from "../paseo-types";
 import type { BoardEdit } from "../board-sync";
 import {
   editBoard,
@@ -40,8 +37,10 @@ import {
 import { MobileResourceIcon } from "./resource-icon";
 import { useDirectory } from "../directory";
 import { focusControl, scheduleFrame } from "../web";
+import { workspaceEntry } from "../workspace-join";
 import {
   type CardDetails,
+  localCardKey,
   cardDetails,
   cardForWorkspace,
   mobileFilePath,
@@ -51,7 +50,6 @@ import {
   MobileFile,
   MobileTerminal,
   MobileAgentPanel,
-  type FileDraft,
   useMobileWebBridge,
 } from "./panels";
 import { AgentHeader, AgentPager, useAgentHeader } from "./agent-focus";
@@ -70,6 +68,10 @@ import {
 import { MobileHome } from "./home";
 import {
   canRestoreTab,
+  sourceRef,
+  currentEntry,
+  removedTab,
+  type VirtualItem,
   defaultHome,
   homeItem,
   homeSections,
@@ -81,18 +83,33 @@ import {
 import { splitTab } from "../../shared/layout";
 import {
   changeLayout,
-  closeConfirmedTabs,
   type MoveCommand,
   type LayoutCommand,
 } from "../split-menu";
+import { hideEntry, restoreEntry } from "../../shared/workspace-actions";
+import {
+  addMobilePanes,
+  applyMobileClose,
+  destinationGroup,
+  mobileDestination,
+  sameMobileTab,
+  type MobileDestination,
+  type MobileClose,
+} from "./deck-actions";
+import {
+  updateDraft,
+  pendingDrafts,
+  type FileDraft,
+  type FileDrafts,
+} from "./file-drafts";
 import { MobileMore } from "./more";
 import { readDeckSettings } from "../settings-state";
 
 type Sheet =
   | { type: "card"; id: string }
-  | { type: "add"; groupId: string }
+  | { type: "add"; destination: MobileDestination; workspaceId?: string }
   | { type: "more"; groupId: string; id: string | null }
-  | { type: "agents" | "actions" | "resources" };
+  | { type: "agents" | "actions" | "resources" | "drafts" };
 type Drawer =
   | {
       type: "resource";
@@ -128,7 +145,7 @@ function MobileHostDeck({
     return () => clearTimeout(timeout);
   }, [removed]);
   const [error, setError] = useState<string | null>(null);
-  const [fileDrafts, setFileDrafts] = useState<Record<string, FileDraft>>({});
+  const [fileDrafts, setFileDrafts] = useState<FileDrafts>({});
   const [terminalInputs, setTerminalInputs] = useState<Record<string, string>>(
     {},
   );
@@ -162,14 +179,33 @@ function MobileHostDeck({
   const cards = Array.from(items.values()).flatMap(({ card }) =>
     card ? [card] : [],
   );
+  const pending = pendingDrafts(fileDrafts, cards);
   const splitOptions = board.groups.map((group, index) => ({
     value: group.id,
-    label: `分屏 ${index + 1}`,
+    label: `分屏 ${index + 1}${group.binding ? " · 已绑定 " + group.binding.name : ""}`,
   }));
+  if (!board.groups.some((g) => !g.binding) && board.groups.length < MAX_SPLITS)
+    splitOptions.push({ value: "", label: "新建自由分屏" });
+  function openPicker(id?: string) {
+    const group = id
+      ? board.groups.find((g) => g.id === id)
+      : board.groups.find((g) => !g.binding);
+    if (id && !group) return toast.error("目标分屏已关闭，请重新选择。");
+    if (!group && board.groups.length >= MAX_SPLITS)
+      return toast.error("请先腾出一个自由分屏");
+    setError(null);
+    setSheet({
+      type: "add",
+      destination: group ? mobileDestination(group) : {},
+      workspaceId: group?.binding?.workspaceId,
+    });
+  }
   const addGroup =
     sheet?.type === "add"
-      ? (board.groups.find((g) => g.id === sheet.groupId) ?? board.groups[0])
+      ? destinationGroup(board, sheet.destination)
       : undefined;
+  const staleDestination =
+    sheet?.type === "add" && !!sheet.destination.focusedGroupId && !addGroup;
   const addContext = addGroup?.activeTabId
     ? items.get(addGroup.activeTabId)?.pane
     : undefined;
@@ -178,9 +214,17 @@ function MobileHostDeck({
     [board, items, view],
   );
   const agentTabs = useMemo(() => agentTabIds(board), [board]);
-  const savedTab =
+  const matchingTab =
     drawer?.type === "resource" && drawer.tabId
       ? items.get(drawer.tabId)
+      : undefined;
+  // A remote edit can reuse an ID for a different file. Keep editing the
+  // original target locally and never attach its actions to the replacement.
+  const savedTab =
+    matchingTab?.card &&
+    drawer?.type === "resource" &&
+    localCardKey(matchingTab.card) === localCardKey(drawer.card)
+      ? matchingTab
       : undefined;
   const activeCard =
     drawer?.type === "resource"
@@ -198,7 +242,7 @@ function MobileHostDeck({
               paneFromMobileCard(
                 activeCard,
                 host.id,
-                "temporary:" + mobileCardKey(activeCard),
+                "temporary:" + localCardKey(activeCard),
               ),
               directory.data,
             )
@@ -208,13 +252,25 @@ function MobileHostDeck({
         : undefined;
   const menuGroup = menuItem
     ? (board.groups.find((g) => g.tabIds.includes(menuItem.pane.id)) ??
-      (sheet?.type === "actions" && !savedTab ? board.groups[0] : undefined))
+      (sheet?.type === "actions" && !savedTab
+        ? (board.groups.find(
+            (g) => g.binding?.workspaceId === menuItem.pane.workspaceId,
+          ) ??
+          board.groups.find((g) => !g.binding) ??
+          board.groups[0])
+        : undefined))
     : sheet?.type === "more" && !sheet.id
       ? board.groups.find((g) => g.id === sheet.groupId)
       : undefined;
+  const unavailableGroup =
+    drawer?.type === "unavailable"
+      ? board.groups.find((g) => g.tabIds.includes(drawer.pane.id))
+      : undefined;
+  const menuWorkspaceId =
+    menuItem?.pane.workspaceId ?? menuGroup?.binding?.workspaceId;
   const openGroupMenu = (group: TabGroup) =>
     setSheet({ type: "more", groupId: group.id, id: group.activeTabId });
-  const activeKey = activeCard ? mobileCardKey(activeCard) : "";
+  const activeKey = activeCard ? localCardKey(activeCard) : "";
   const resourceOpen =
     drawer?.type === "resource" && activeCard !== null && !loadingWebBridge;
   const unavailable =
@@ -237,7 +293,7 @@ function MobileHostDeck({
   const backToParent = useCallback(
     (parent: MobileCard) => {
       const tab = Array.from(items.values()).find(
-        ({ card }) => card && mobileCardKey(card) === mobileCardKey(parent),
+        ({ card }) => card && localCardKey(card) === localCardKey(parent),
       );
       setError(null);
       if (canEdit && tab)
@@ -297,33 +353,27 @@ function MobileHostDeck({
     }
   }
   function addCards(selected: MobileCard[], openCreated = false) {
-    if (!selected.length || !addGroup) return false;
-    const targetGroup = addGroup.id;
+    if (!selected.length || sheet?.type !== "add" || !canEdit) return false;
+    const destination = sheet.destination;
     const prefix = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     const panes = selected.map((card, index) =>
       paneFromMobileCard(card, host.id, `${prefix}-${index}`),
     );
-    const nextBoard = commit((current) => {
-      const targetExists = current.groups.some(({ id }) => id === targetGroup);
-      if (openCreated && !targetExists)
-        throw new Error("目标分屏已关闭，请重新选择分屏。");
-      const groupId = targetExists ? targetGroup : current.groups[0].id;
-      return panes.reduce(
-        (next, pane, index) =>
-          addPane(next, pane, {
-            groupId,
-            background: index !== 0,
-          }),
-        current,
-      );
-    }, !resourceOpen && !openCreated);
+    const nextBoard = commit(
+      (current) => addMobilePanes(current, panes, destination),
+      !resourceOpen && !openCreated,
+    );
     if (!nextBoard) return false;
-    if (resourceOpen || openCreated) {
-      // An item might already exist if another device added it with the picker open.
-      const firstKey = resourceKey(panes[0]);
-      const added = nextBoard.panes.find(
-        (pane) => resourceKey(pane) === firstKey,
-      );
+    const firstKey = resourceKey(panes[0]);
+    const added = nextBoard.panes.find(
+      (pane) => resourceKey(pane) === firstKey,
+    );
+    const targetIndex = nextBoard.groups.findIndex(
+      (g) => added && g.tabIds.includes(added.id),
+    );
+    const targetGroup = nextBoard.groups[targetIndex]?.id;
+    const locate = selected.length === 1 && added && added.id !== panes[0].id;
+    if (resourceOpen || openCreated || locate) {
       closeSheet();
       setDrawer({
         type: "resource",
@@ -340,11 +390,10 @@ function MobileHostDeck({
         ...defaultHome,
         folded: view.folded.filter((id) => id !== targetGroup),
       });
-    if (openCreated) return true;
-    const destination = nextBoard.groups.findIndex((g) => g.id === targetGroup);
+    if (openCreated || locate) return true;
     toast.show(
-      destination >= 0
-        ? `已添加 ${selected.length} 项到分屏 ${destination + 1}`
+      targetIndex >= 0
+        ? `已添加 ${selected.length} 项到分屏 ${targetIndex + 1}`
         : "已添加到 Deck",
     );
     return true;
@@ -364,10 +413,20 @@ function MobileHostDeck({
     );
   }
 
-  // Native joins open this screen with the new Tab, matching the desktop board's
-  // focus behavior. Wait for both the request and the shared board to arrive.
+  // Consume each join once, after the shared board contains its split or Tab.
   const handledEntry = useRef("");
   useEffect(() => {
+    if (params.bindingId) {
+      const entry = `workspace:${params.bindingId}:${params.request ?? ""}`;
+      if (handledEntry.current === entry) return;
+      const target = workspaceEntry(board.groups, params.bindingId);
+      if (!target) return;
+      handledEntry.current = entry;
+      closeDrawer();
+      setLastGroup(target.groupId);
+      setView({ ...defaultHome, groupId: target.groupId });
+      return;
+    }
     if (!params.tabId) return;
     const entry = `tab:${params.tabId}:${params.request ?? ""}`;
     if (handledEntry.current === entry) return;
@@ -375,7 +434,14 @@ function MobileHostDeck({
     if (!item?.card) return;
     handledEntry.current = entry;
     openCard(item.pane, item.card);
-  }, [params.tabId, params.request, items]);
+  }, [
+    params.bindingId,
+    params.tabId,
+    params.request,
+    board.groups,
+    closeDrawer,
+    items,
+  ]);
 
   // A review is a snapshot. New requests stay on the overview until the next
   // pass, and swiping normally leaves review mode. Only Paseo handles approval.
@@ -455,40 +521,52 @@ function MobileHostDeck({
   function updateFileDraft(
     update: (previous: FileDraft | undefined) => FileDraft | undefined,
   ) {
-    setFileDrafts((previous) => {
-      const draft = update(previous[activeKey]);
-      if (draft) return { ...previous, [activeKey]: draft };
-      const next = { ...previous };
-      delete next[activeKey];
-      return next;
-    });
+    if (activeCard)
+      setFileDrafts((previous) => updateDraft(previous, activeCard, update));
   }
-
-  function removeCard(id: string) {
-    const neighbor =
-      agentIndex >= 0
-        ? items.get(agentTabs[agentIndex + 1] ?? agentTabs[agentIndex - 1])
-        : null;
-    if (!neighbor?.card) {
-      if (commit((current) => removeTab(current, id), !parent) && parent) {
-        closeSheet();
-        backToParent(parent);
-      }
+  function openDraft(card: MobileCard) {
+    closeSheet();
+    setDrawer({ type: "resource", card });
+  }
+  function virtualAction(
+    binding: WorkspaceBinding,
+    item: VirtualItem,
+    action: "open" | "hide",
+  ) {
+    const source = sourceRef(binding, item.entry);
+    if (action === "hide") {
+      commit((current) => {
+        const entry = currentEntry(current, source);
+        const owner = current.groups.find((g) => g.binding?.id === binding.id);
+        if (
+          !entry ||
+          entry.paneId !== item.entry.paneId ||
+          (entry.paneId && owner?.tabIds.includes(entry.paneId))
+        )
+          return current;
+        return hideEntry(current, binding.id, item.entry.id);
+      }, false);
       return;
     }
-    if (
-      commit(
-        (current) => activateTab(removeTab(current, id), neighbor.pane.id),
-        false,
-      )
-    ) {
-      closeSheet();
-      setDrawer({
-        type: "resource",
-        card: neighbor.card,
-        tabId: neighbor.pane.id,
+    const existing = item.entry.paneId && items.get(item.entry.paneId);
+    if (existing) openCard(existing.pane, existing.card);
+    else if (navigation?.openWorkspace)
+      navigation.openWorkspace({
+        workspaceId: binding.workspaceId,
+        serverId: host.id,
       });
-    }
+    else toast.error("请在来源设备上打开原工作区。");
+  }
+  function restoreHidden(entry: SourceEntry) {
+    const binding = menuGroup?.binding;
+    if (!binding) return;
+    const source = sourceRef(binding, entry);
+    const newId = `mobile-restored-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    applyMenuEdit((current) => {
+      if (!currentEntry(current, source)?.hidden)
+        throw new Error("来源标签已变化，请重新选择。");
+      return restoreEntry(current, binding.id, entry.id, host.id, newId);
+    }, "已恢复隐藏标签");
   }
   function applyMenuEdit(update: BoardEdit, message: string) {
     const next = commit(update, false);
@@ -510,13 +588,23 @@ function MobileHostDeck({
     if (!menuGroup || !menuItem) return;
     const id = menuItem.pane.id;
     const source = menuGroup.id;
+    const moved = removedTab(board, menuItem.pane);
+    const destination =
+      command.kind === "move"
+        ? board.groups.find((g) => g.id === command.destination)
+        : undefined;
     const options = readDeckSettings(host.id);
     const keepEmptySource = options.emptySplitBehavior === "keep";
     const newId = `group-mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     applyMenuEdit(
       (current) => {
-        if (!current.groups.find((g) => g.id === source)?.tabIds.includes(id))
-          return current;
+        if (
+          !sameMobileTab(current, moved) ||
+          (command.kind === "move" &&
+            (!destination ||
+              !destinationGroup(current, mobileDestination(destination))))
+        )
+          throw new Error("来源标签或目标分屏已变化，请重新选择。");
         switch (command.kind) {
           case "split":
             return splitTab(current, id, source, command.edge, newId, {
@@ -540,31 +628,20 @@ function MobileHostDeck({
       "已更新分屏排版",
     );
   }
-  function closeTabs(panes: Pane[], all: boolean) {
-    const ids = panes.map((p) => p.id);
+  function closeTabs(request: MobileClose) {
+    const keep = readDeckSettings(host.id).emptySplitBehavior === "keep";
     const next = commit(
-      (current) =>
-        all
-          ? closeConfirmedTabs(current, ids)
-          : closeBoardTabs(current, ids, {
-              emptySplitBehavior: readDeckSettings(host.id).emptySplitBehavior,
-            }),
+      (current) => applyMobileClose(current, request, keep),
       false,
     );
     if (!next) return;
-    setFileDrafts((current) => {
-      const remaining = { ...current };
-      for (const id of ids) {
-        const card = items.get(id)?.card;
-        if (card) delete remaining[mobileCardKey(card)];
-      }
-      return remaining;
-    });
-    if (all) {
+    // Keep local drafts available in pendingDrafts after a Deck-only close.
+    if (request.scope === "all" || request.detach) {
       setView(defaultHome);
       setRemoved(null);
       return closeDrawer();
     }
+    setRemoved(request.tabs[0]);
     if (parent) {
       closeSheet();
       return backToParent(parent);
@@ -578,10 +655,7 @@ function MobileHostDeck({
     }
     closeDrawer();
   }
-  function openMenuTerminal(terminalId: string) {
-    const workspace = directory.data?.workspaces.find(
-      (w) => w.id === menuItem?.pane.workspaceId,
-    );
+  function openMenuTerminal(terminalId: string, workspace: PaseoWorkspace) {
     if (!workspace || !menuGroup) return;
     const card = cardForWorkspace(
       workspace,
@@ -594,8 +668,12 @@ function MobileHostDeck({
       host.id,
       `terminal-${Date.now().toString(36)}`,
     );
+    const destination =
+      menuGroup.binding && menuGroup.binding.workspaceId !== workspace.id
+        ? {}
+        : mobileDestination(menuGroup);
     const next = commit(
-      (current) => addPane(current, pane, { groupId: menuGroup.id }),
+      (current) => addMobilePanes(current, [pane], destination),
       false,
     );
     if (!next) return;
@@ -604,11 +682,11 @@ function MobileHostDeck({
       openCard(added, card, activeAgentId ? (activeCard ?? undefined) : parent);
   }
   const openWorkspace =
-    menuItem && navigation?.openWorkspace
+    menuWorkspaceId && navigation?.openWorkspace
       ? () => {
           closeDrawer();
           navigation.openWorkspace({
-            workspaceId: menuItem.pane.workspaceId,
+            workspaceId: menuWorkspaceId,
             serverId: host.id,
           });
         }
@@ -617,17 +695,6 @@ function MobileHostDeck({
     menuItem?.pane.target.kind === "agent"
       ? menuItem.pane.target.agentId
       : undefined;
-  function removeFromHome() {
-    if (!menuItem || !menuGroup) return;
-    const { pane } = menuItem;
-    if (commit((current) => removeTab(current, pane.id)))
-      setRemoved({
-        pane,
-        groupId: menuGroup.id,
-        index: menuGroup.tabIds.indexOf(pane.id),
-        active: menuGroup.activeTabId === pane.id,
-      });
-  }
   function undoRemove() {
     if (!removed) return;
     const updated = commit(
@@ -637,7 +704,13 @@ function MobileHostDeck({
     if (updated) {
       setRemoved(null);
       if (
-        !updated.panes.some((p) => resourceKey(p) === resourceKey(removed.pane))
+        !updated.panes.some(
+          (p) => resourceKey(p) === resourceKey(removed.pane),
+        ) &&
+        !(
+          removed.source &&
+          currentEntry(updated, removed.source)?.hidden === false
+        )
       )
         toast.error("原分屏已关闭，无法撤销。");
     }
@@ -661,17 +734,27 @@ function MobileHostDeck({
         view={view}
         result={result}
         onView={setView}
-        onAdd={(groupId) => setSheet({ type: "add", groupId })}
+        onAdd={openPicker}
+        onVirtual={virtualAction}
+        onRecovery={
+          pending.length
+            ? () =>
+                pending.length === 1
+                  ? openDraft(pending[0])
+                  : setSheet({ type: "drafts" })
+            : undefined
+        }
         onOpen={({ pane, card }) => openCard(pane, card)}
-        onMore={() =>
+        onMore={(groupId) =>
           openGroupMenu(
-            board.groups.find((g) => g.id === (result.groupId ?? lastGroup)) ??
-              board.groups[0],
+            board.groups.find(
+              (g) => g.id === (groupId ?? result.groupId ?? lastGroup),
+            ) ?? board.groups[0],
           )
         }
         onActions={(id) => setSheet({ type: "card", id })}
         onReview={reviewCards}
-        isDirty={({ card }) => !!card && !!fileDrafts[mobileCardKey(card)]}
+        isDirty={({ card }) => !!card && !!fileDrafts[localCardKey(card)]}
         error={
           unavailable && (
             <View style={s.pageInset}>
@@ -727,7 +810,13 @@ function MobileHostDeck({
       )}
       {menuGroup && !loadingWebBridge && (
         <MobileMore
-          key={menuItem?.pane.id ?? menuGroup.id}
+          key={JSON.stringify([
+            menuGroup.id,
+            menuGroup.binding?.id,
+            menuItem?.pane.id,
+            menuItem?.pane.followedBy,
+            menuItem && resourceKey(menuItem.pane),
+          ])}
           host={host}
           layout={layout}
           theme={theme}
@@ -735,17 +824,24 @@ function MobileHostDeck({
           group={menuGroup}
           item={menuItem}
           workspace={directory.data?.workspaces.find(
-            (w) => w.id === menuItem?.pane.workspaceId,
+            (w) => w.id === menuWorkspaceId,
           )}
           bridge={webBridge}
           canEdit={canEdit}
           error={error ?? unavailable}
           titleOf={(pane) => items.get(pane.id)?.title || pane.title}
-          isDirty={(pane) => {
-            const card = items.get(pane.id)?.card;
-            return !!card && !!fileDrafts[mobileCardKey(card)];
+          entryTitle={(entry) => {
+            const target = entry.target;
+            if (target?.kind === "agent")
+              return directory.data?.agents.find((a) => a.id === target.agentId)
+                ?.title;
+            if (target?.kind === "terminal") {
+              const t = directory.data?.terminals.find(
+                (t) => t.id === target.terminalId,
+              );
+              return t?.title || t?.name;
+            }
           }}
-          isRunning={(pane) => !!items.get(pane.id)?.card?.activity?.running}
           onClose={closeSheet}
           onGroups={
             sheet?.type === "more" && board.groups.length > 1
@@ -763,7 +859,9 @@ function MobileHostDeck({
                   closeDrawer();
                   openAgent({ agentId: originalAgent, serverId: host.id });
                 }
-              : openWorkspace
+              : menuGroup.binding
+                ? undefined
+                : openWorkspace
           }
           onWorkspace={openWorkspace}
           onSwitch={
@@ -774,12 +872,16 @@ function MobileHostDeck({
               ? () => setSheet({ type: "resources" })
               : undefined
           }
-          onAdd={() => setSheet({ type: "add", groupId: menuGroup.id })}
-          onRemove={
-            resourceOpen && savedTab
-              ? () => removeCard(savedTab.pane.id)
-              : removeFromHome
+          onAdd={() =>
+            openPicker(
+              menuGroup.binding &&
+                menuGroup.binding.workspaceId !== menuWorkspaceId
+                ? undefined
+                : menuGroup.id,
+            )
           }
+          onAddFree={() => openPicker()}
+          onRestore={restoreHidden}
           liveTerminalIds={directory.data?.terminals.map((t) => t.id) ?? []}
           onTerminal={openMenuTerminal}
           onMove={moveCurrent}
@@ -821,7 +923,7 @@ function MobileHostDeck({
                       hostId={host.id}
                       theme={theme}
                       card={card}
-                      dirty={!!fileDrafts[mobileCardKey(card)]}
+                      dirty={!!fileDrafts[localCardKey(card)]}
                       active={id === savedTab?.pane.id}
                       onPress={() =>
                         card.target.kind === "agent"
@@ -852,6 +954,7 @@ function MobileHostDeck({
                     >
                       {sheet.type === "resources" ? "Deck 资源 · " : ""}分屏{" "}
                       {i + 1}
+                      {group.binding && " · 已绑定 " + group.binding.name}
                     </Text>
                     {resources}
                   </View>
@@ -864,11 +967,9 @@ function MobileHostDeck({
                 disabled={!canEdit}
                 testID="mobile-agent-add"
                 onPress={() =>
-                  setSheet({
-                    type: "add",
-                    groupId:
-                      activeGroup?.id ?? result.groupId ?? board.groups[0].id,
-                  })
+                  openPicker(
+                    activeGroup?.id ?? result.groupId ?? board.groups[0].id,
+                  )
                 }
               />
               {error && <MobileMessage theme={theme} error text={error} />}
@@ -878,34 +979,57 @@ function MobileHostDeck({
       {(drawer || sheet) && loadingWebBridge && (
         <MobileMessage theme={theme} text="正在打开抽屉…" />
       )}
-      {addGroup && !loadingWebBridge && (
+      {sheet?.type === "drafts" && !loadingWebBridge && (
+        <MobileSheet title="继续编辑" onClose={closeSheet} expanded={false}>
+          <ScrollView contentContainerStyle={s.pageInset}>
+            {pending.map((card) => (
+              <ResourceCard
+                key={localCardKey(card)}
+                theme={theme}
+                active={false}
+                dirty
+                hostId={host.id}
+                card={cardDetails(card, directory.data)}
+                onPress={() => openDraft(card)}
+              />
+            ))}
+          </ScrollView>
+        </MobileSheet>
+      )}
+      {sheet?.type === "add" && !loadingWebBridge && (
         <MobilePicker
+          key={sheet.destination.bindingId ?? "free"}
+          lockedWorkspaceId={sheet.workspaceId}
           theme={theme}
           hostId={host.id}
           directory={directory.data}
           directoryError={directory.error?.message ?? null}
           initialKind={activeAgentId ? "agent" : (view.kind ?? "agent")}
           cards={cards}
-          saving={!canEdit}
-          error={error ?? unavailable}
+          saving={!canEdit || staleDestination}
+          error={
+            staleDestination
+              ? "目标分屏已变化，请重新选择。"
+              : (error ?? unavailable)
+          }
           onAdd={addCards}
           onCreated={(card) => addCards([card], true)}
           onClose={closeSheet}
           expanded={expandedWebPicker}
-          defaultWorkspaceId={addContext?.workspaceId}
+          defaultWorkspaceId={sheet.workspaceId ?? addContext?.workspaceId}
           defaultAgentId={
             addContext?.target.kind === "agent"
               ? addContext.target.agentId
               : undefined
           }
           destination={
-            splitOptions.length > 1 && (
+            (splitOptions.length > 1 || staleDestination) && (
               <SplitPicker
                 label="添加到分屏"
                 theme={theme}
-                value={addGroup.id}
+                value={sheet.destination.focusedGroupId ?? ""}
                 options={splitOptions}
-                onSelect={(groupId) => setSheet({ type: "add", groupId })}
+                onSelect={openPicker}
               />
             )
           }
@@ -917,6 +1041,12 @@ function MobileHostDeck({
           onClose={closeDrawer}
           expanded={false}
         >
+          {unavailableGroup?.binding && (
+            <MobileMessage
+              theme={theme}
+              text={`分屏 ${board.groups.indexOf(unavailableGroup) + 1} · 已绑定 ${unavailableGroup.binding.name}`}
+            />
+          )}
           <MobileMessage theme={theme} text="此 Tab 在桌面版 Deck 中打开。" />
           <View
             style={[
@@ -928,7 +1058,7 @@ function MobileHostDeck({
             {navigation?.openWorkspace && (
               <MobileAction
                 theme={theme}
-                label="打开工作区"
+                label="在原工作区打开"
                 icon="ArrowUpRight"
                 onPress={() => {
                   const { workspaceId } = drawer.pane;
@@ -937,14 +1067,14 @@ function MobileHostDeck({
                 }}
               />
             )}
-            {canEdit && (
+            {canEdit && items.has(drawer.pane.id) && (
               <MobileAction
                 theme={theme}
-                label="移除 Tab"
-                icon="Trash2"
+                label="更多操作"
+                icon="Ellipsis"
                 onPress={() => {
-                  const { id } = drawer.pane;
-                  commit((current) => removeTab(current, id));
+                  closeDrawer();
+                  setSheet({ type: "card", id: drawer.pane.id });
                 }}
               />
             )}
@@ -995,6 +1125,19 @@ function MobileHostDeck({
               onBack={parent ? back : undefined}
               onActions={() => setSheet({ type: "actions" })}
             />
+          )}
+          {activeGroup?.binding && (
+            <Text
+              numberOfLines={1}
+              style={[
+                s.pageInset,
+                s.caption,
+                { color: colors.foregroundMuted },
+              ]}
+            >
+              分屏 {board.groups.indexOf(activeGroup) + 1} · 已绑定{" "}
+              {activeGroup.binding.name}
+            </Text>
           )}
           {error && <MobileMessage theme={theme} error text={error} />}
           <View key={activeAgentId ? "agents" : activeKey} style={s.fill}>
@@ -1057,7 +1200,7 @@ function MobileHostDeck({
                   workspaceId={activeCard.workspaceId}
                   hostId={host.id}
                   theme={theme}
-                  draft={fileDrafts[activeKey]}
+                  draft={fileDrafts[activeKey]?.draft}
                   onChangeDraft={updateFileDraft}
                 />
               ))}
@@ -1099,11 +1242,13 @@ function SplitPicker({
         {options.map((option) => (
           <Pressable
             key={option.value}
+            accessibilityLabel={option.label}
             accessibilityRole="radio"
             accessibilityState={{ checked: option.value === value }}
             onPress={() => onSelect(option.value)}
             style={({ pressed }) => ({
               minHeight: mobileTouchSize,
+              maxWidth: "48%",
               paddingHorizontal: 10,
               borderRadius: 8,
               justifyContent: "center",
@@ -1114,6 +1259,7 @@ function SplitPicker({
             })}
           >
             <Text
+              numberOfLines={1}
               style={[
                 s.caption,
                 {

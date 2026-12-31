@@ -1,3 +1,4 @@
+import { workspaceSchema, validBindings } from "./workspace-schema.ts";
 import { z } from "zod";
 import { legacyPreviewPath } from "./file-preview.ts";
 import { mobilePageUrl } from "./mobile-deck.ts";
@@ -67,6 +68,9 @@ const storedPane = z.object({
   workspaceName: z.string(),
   title: z.string(),
   target: targetSchema,
+  followedBy: z.string().min(1).optional(),
+  // Moving a native private tab to a free split must not expose its native ID.
+  privateTarget: z.literal(true).optional(),
   state: z.json().optional(),
   deviceId: z.string().min(1).optional(),
   sharedUrl: webUrl.optional(),
@@ -82,7 +86,11 @@ export const paneSchema = storedPane.transform(
     return { ...rest, target: { kind: "file", path, preview: true } };
   },
 );
+export const bindingSchema = workspaceSchema(targetSchema);
+export type WorkspaceBinding = z.infer<typeof bindingSchema>;
+export type SourceEntry = WorkspaceBinding["entries"][number];
 export const groupSchema = z.object({
+  binding: bindingSchema.optional(),
   id: z.string().min(1),
   tabIds: z.array(z.string().min(1)),
   activeTabId: z.string().nullable(),
@@ -104,7 +112,7 @@ export const legacyBoardSchema = z.object({
 });
 export const boardSchema = z
   .object({
-    version: z.literal(2),
+    version: z.literal(3),
     ...layoutShape,
     groups: z.array(groupSchema).min(1).max(MAX_SPLITS),
   })
@@ -113,6 +121,7 @@ export const boardSchema = z
     const assigned = board.groups.flatMap((group) => group.tabIds);
     const leaves = board.splitTree ? splitGroupIds(board.splitTree) : null;
     if (
+      !validBindings(board) ||
       ids.size !== board.panes.length ||
       new Set(assigned).size !== assigned.length ||
       assigned.length !== ids.size ||
@@ -181,7 +190,7 @@ export function groupInspector(
     : null;
 }
 export const emptyBoard: Board = {
-  version: 2,
+  version: 3,
   panes: [],
   groups: [{ id: "group-main", tabIds: [], activeTabId: null }],
   direction: "row",
@@ -191,11 +200,26 @@ export const emptyBoard: Board = {
 export function restoreBoard(value: unknown): Board | null {
   const current = boardSchema.safeParse(value);
   if (current.success) return current.data;
+  if (
+    value &&
+    typeof value === "object" &&
+    "version" in value &&
+    value.version === 2
+  ) {
+    const upgraded = boardSchema.safeParse({ ...value, version: 3 });
+    if (
+      !upgraded.success ||
+      upgraded.data.panes.some((p) => p.followedBy) ||
+      upgraded.data.groups.some((g) => g.binding)
+    )
+      return null;
+    return upgraded.data;
+  }
   const legacy = legacyBoardSchema.safeParse(value);
   if (!legacy.success) return null;
-  return {
+  const migrated = boardSchema.safeParse({
     ...legacy.data,
-    version: 2,
+    version: 3,
     groups: legacy.data.panes.length
       ? legacy.data.panes.map((pane) => ({
           id: `group:${pane.id}`,
@@ -203,12 +227,28 @@ export function restoreBoard(value: unknown): Board | null {
           activeTabId: pane.id,
         }))
       : emptyBoard.groups,
-  };
+  });
+  return migrated.success ? migrated.data : null;
 }
 export function resourceKey(
   pane: Pick<Pane, "serverId" | "workspaceId" | "target">,
 ): string {
   return `${pane.serverId}:${pane.workspaceId}:${JSON.stringify(pane.target)}`;
+}
+export function workspaceResourceKey(
+  pane: Pick<Pane, "serverId" | "workspaceId" | "target" | "deviceId">,
+  deviceId: string,
+) {
+  const parsed = targetSchema.parse(pane.target);
+  const target =
+    parsed.kind === "draft"
+      ? { kind: "draft" as const, draftId: parsed.draftId }
+      : parsed;
+  const owner =
+    target.kind === "draft" || target.kind === "browser"
+      ? (pane.deviceId ?? deviceId)
+      : null;
+  return JSON.stringify([owner, pane.serverId, pane.workspaceId, target]);
 }
 export function activateTab(board: Board, tabId: string): Board {
   const group = board.groups.find((group) => group.tabIds.includes(tabId));
@@ -225,8 +265,19 @@ export function addPane(
   pane: Pane,
   destination?: { groupId: string; newGroupId?: string; background?: boolean },
 ): Board {
+  const requested = board.groups.find(
+    (g) => g.id === (destination?.groupId ?? board.groups[0].id),
+  );
+  if (
+    !destination?.newGroupId &&
+    requested?.binding &&
+    requested.binding.workspaceId !== pane.workspaceId
+  )
+    throw new Error("只能添加此工作区的资源。");
   const duplicate = board.panes.find(
-    (item) => resourceKey(item) === resourceKey(pane),
+    (item) =>
+      workspaceResourceKey(item, pane.deviceId ?? "") ===
+      workspaceResourceKey(pane, pane.deviceId ?? ""),
   );
   if (duplicate)
     return destination?.background ? board : activateTab(board, duplicate.id);
@@ -254,6 +305,28 @@ export function addPane(
           group.id === groupId
             ? {
                 ...group,
+                ...(group.binding
+                  ? {
+                      binding: {
+                        ...group.binding,
+                        entries: group.binding.entries.map((e) =>
+                          e.hidden &&
+                          e.target &&
+                          workspaceResourceKey(
+                            {
+                              ...pane,
+                              target: e.target,
+                              deviceId: group.binding!.deviceId,
+                            },
+                            "",
+                          ) ===
+                            workspaceResourceKey(pane, group.binding!.deviceId)
+                            ? { ...e, paneId: pane.id, hidden: false }
+                            : e,
+                        ),
+                      },
+                    }
+                  : {}),
                 tabIds: [...group.tabIds, pane.id],
                 activeTabId: destination?.background
                   ? (group.activeTabId ?? pane.id)
@@ -264,6 +337,25 @@ export function addPane(
   });
 }
 export function removeTab(board: Board, tabId: string): Board {
+  const next = extractTab(board, tabId);
+  if (next === board || !board.groups.some((g) => g.binding)) return next;
+  return {
+    ...next,
+    groups: next.groups.map((g) => {
+      if (!g.binding) return g;
+      const entries = g.binding.entries.map((e) => {
+        if (e.paneId !== tabId && e.beforeId !== tabId) return e;
+        return {
+          ...e,
+          ...(e.paneId === tabId ? { hidden: true, paneId: undefined } : {}),
+          ...(e.beforeId === tabId ? { beforeId: undefined } : {}),
+        };
+      });
+      return { ...g, binding: { ...g.binding, entries } };
+    }),
+  };
+}
+function extractTab(board: Board, tabId: string): Board {
   const group = board.groups.find((group) => group.tabIds.includes(tabId));
   if (!group) return board;
   const index = group.tabIds.indexOf(tabId);
@@ -287,7 +379,13 @@ export function removeTab(board: Board, tabId: string): Board {
 }
 export function removeEmptyGroup(board: Board, groupId: string): Board {
   const group = board.groups.find((group) => group.id === groupId);
-  if (!group || group.tabIds.length || board.groups.length <= 1) return board;
+  if (
+    !group ||
+    group.binding ||
+    group.tabIds.length ||
+    board.groups.length <= 1
+  )
+    return board;
   return reconcileBoardLayout({
     ...board,
     groups: board.groups.filter((group) => group.id !== groupId),
@@ -327,10 +425,34 @@ export function removeWorkspaceTabs(
       )
       .map((pane) => pane.id),
   );
+  if (board.panes.length && !board.panes.some((p) => p.serverId === serverId))
+    return board;
+  const bound = board.groups.find(
+    (g) => g.binding?.workspaceId === workspaceId,
+  );
+  if (bound)
+    board = {
+      ...board,
+      groups: board.groups.map((g) =>
+        g === bound ? { ...g, binding: undefined } : g,
+      ),
+    };
+  if (bound && !bound.tabIds.length && !options?.keepEmptyGroups)
+    board = removeEmptyGroup(board, bound.id);
   if (!tabIds.size) return board;
   return closeBoardTabs(board, tabIds, {
     emptySplitBehavior: options?.keepEmptyGroups ? "keep" : "collapse",
   });
+}
+export function promotePane(pane: Pane): Pane {
+  if (!pane.followedBy) return pane;
+  const deviceOnly =
+    pane.target.kind === "draft" || pane.target.kind === "browser";
+  return {
+    ...pane,
+    followedBy: undefined,
+    ...(deviceOnly ? { privateTarget: true as const } : {}),
+  };
 }
 export function moveTab(
   board: Board,
@@ -368,26 +490,48 @@ export function moveTab(
   if (
     create &&
     board.groups.length >= MAX_SPLITS &&
-    (source.tabIds.length > 1 || options?.keepEmptySource)
+    (source.binding || source.tabIds.length > 1 || options?.keepEmptySource)
   )
     throw new Error(SPLIT_LIMIT_MESSAGE);
   if (!create && !board.groups.some((group) => group.id === destinationId))
     return board;
-  const without = removeTab(board, tabId);
-  const groups = without.groups.map((group) =>
-    group.id === destinationId
-      ? { ...group, tabIds: insert(group.tabIds), activeTabId: tabId }
-      : group,
-  );
+  const target = board.groups.find((g) => g.id === destinationId);
+  const pane = board.panes.find((p) => p.id === tabId);
+  if (target?.binding && target.binding.workspaceId !== pane?.workspaceId)
+    return board;
+  const without = extractTab(board, tabId);
+  const groups = without.groups
+    .map((g) =>
+      g.binding && g.binding.entries.some((e) => e.beforeId === tabId)
+        ? {
+            ...g,
+            binding: {
+              ...g.binding,
+              entries: g.binding.entries.map((e) =>
+                e.beforeId === tabId ? { ...e, beforeId: undefined } : e,
+              ),
+            },
+          }
+        : g,
+    )
+    .map((group) =>
+      group.id === destinationId
+        ? { ...group, tabIds: insert(group.tabIds), activeTabId: tabId }
+        : group,
+    );
   if (create)
     groups.push({ id: destinationId, tabIds: [tabId], activeTabId: tabId });
   return reconcileBoardLayout({
     ...board,
-    groups: options?.keepEmptySource
-      ? groups
-      : groups.filter(
-          (group) => group.id !== source.id || group.tabIds.length > 0,
-        ),
+    panes: pane?.followedBy
+      ? board.panes.map((p) => (p === pane ? promotePane(p) : p))
+      : board.panes,
+    groups:
+      options?.keepEmptySource || source.binding
+        ? groups
+        : groups.filter(
+            (group) => group.id !== source.id || group.tabIds.length > 0,
+          ),
   });
 }
 

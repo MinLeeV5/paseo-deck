@@ -5,10 +5,21 @@ import {
   defaultHome,
   homeItem,
   homeSections,
+  removedTab,
   restoreRemovedTab,
   reviewStep,
 } from "../plugin/client/mobile/home-model.ts";
-import { addPane, removeTab } from "../plugin/shared/model.ts";
+import {
+  addPane,
+  removeTab,
+  emptyBoard,
+  boardSchema,
+} from "../plugin/shared/model.ts";
+import { bindWorkspace } from "../plugin/shared/workspace-binding.ts";
+import { detachWorkspace } from "../plugin/shared/workspace-actions.ts";
+import { reconcileWorkspace } from "../plugin/shared/workspace-reconcile.ts";
+import { agentTabIds } from "../plugin/client/mobile/agent-navigation.ts";
+import { join, stamp, pane as workspacePane } from "./workspace-fixture.mjs";
 
 const agents = [
   {
@@ -52,7 +63,7 @@ function pane(id, workspaceId = "a", target = { kind: "agent", agentId: id }) {
   };
 }
 const board = {
-  version: 2,
+  version: 3,
   direction: "row",
   ratio: 0.5,
   panes: [
@@ -202,4 +213,122 @@ test("undo of an inactive tab keeps the selected tab intact", () => {
   };
   const restored = restoreRemovedTab(removeTab(board, "prompt"), removed);
   assert.deepEqual(restored.groups, board.groups);
+});
+
+test("a lone empty binding keeps its mobile section without fake cards", () => {
+  const current = bindWorkspace(emptyBoard, { ...join, entries: [] });
+  const { sections, counts } = homeSections(current, new Map(), defaultHome);
+  assert.equal(sections.length, 1);
+  assert.equal(sections[0].binding.name, "订单");
+  assert.equal(sections[0].count, 0);
+  assert.equal(counts.all, 0);
+  for (const filters of [
+    { status: "pending" },
+    { kind: "file" },
+    { query: "x" },
+  ]) {
+    assert.equal(
+      homeSections(current, new Map(), { ...defaultHome, ...filters }).sections
+        .length,
+      0,
+    );
+  }
+});
+
+test("mobile locators and unsupported entries keep strip order without repeating agents or status", () => {
+  const current = bindWorkspace(addPane(emptyBoard, workspacePane("a")), {
+    ...join,
+    entries: [
+      join.entries[0],
+      { id: "native", sourceIds: ["x"], reason: "unsupported" },
+      join.entries[1],
+    ],
+  });
+  const tabs = new Map(current.panes.map((p) => [p.id, homeItem(p)]));
+  const { sections, counts, pending } = homeSections(
+    current,
+    tabs,
+    defaultHome,
+  );
+  assert.deepEqual(
+    sections[1].data.map((row) =>
+      row.entry ? [row.kind, row.number] : row.pane.id,
+    ),
+    [["locate", 1], ["placeholder", undefined], "b"],
+  );
+  assert.deepEqual(agentTabIds(current), ["a", "b"]);
+  assert.deepEqual(counts, { all: 2, pending: 0, running: 0 });
+  assert.deepEqual(pending, []);
+  assert.equal(sections[1].count, 1);
+});
+
+test("undo follows the original source cycle only and restores the active follower in place", () => {
+  const current = bindWorkspace(emptyBoard, join);
+  const removed = removedTab(current, current.panes[1]);
+  const hidden = removeTab(current, "b");
+  const restored = restoreRemovedTab(hidden, removed);
+  assert.equal(restored.groups[0].activeTabId, "b");
+  assert.deepEqual(restored.groups[0].tabIds, current.groups[0].tabIds);
+  assert.equal(
+    restored.panes.find((p) => p.id === "b").followedBy,
+    join.bindingId,
+  );
+  assert.equal(restored.groups[0].binding.entries[1].hidden, false);
+  boardSchema.parse(restored);
+  const detached = detachWorkspace(hidden, join.bindingId);
+  const rebound = bindWorkspace(detached, {
+    ...join,
+    bindingId: "next",
+    entries: [],
+  });
+  const replacement = (change) =>
+    reconcileWorkspace(hidden, stamp, {
+      ...join,
+      entries: join.entries.map((e, i) => (i === 1 ? { ...e, ...change } : e)),
+    });
+  for (const stale of [
+    detached,
+    rebound,
+    replacement({ sourceIds: ["reopened"], id: "new" }),
+    replacement({ pane: workspacePane("other") }),
+  ]) {
+    assert.equal(canRestoreTab(stale, removed), false);
+    assert.equal(restoreRemovedTab(stale, removed), stale);
+  }
+});
+
+test("undo of a manual tab reinstates its original locator or in-group entry without changing ownership", () => {
+  for (const moveExisting of [true, false]) {
+    const current = bindWorkspace(addPane(emptyBoard, workspacePane("a")), {
+      ...join,
+      moveExisting,
+    });
+    const removed = removedTab(current, current.panes[0]);
+    const hidden = removeTab(current, "a");
+    const restored = restoreRemovedTab(hidden, removed);
+    const source = restored.groups.at(-1).binding.entries[0];
+    assert.equal(source.hidden, false);
+    assert.equal(source.paneId, "a");
+    assert.equal(
+      restored.panes.find((p) => p.id === "a").followedBy,
+      undefined,
+    );
+    assert.equal(restored.groups[moveExisting ? 1 : 0].tabIds[0], "a");
+    boardSchema.parse(restored);
+  }
+});
+
+test("a hidden replacement using the previous binding, entry and pane IDs cannot be undone", () => {
+  const source = bindWorkspace(emptyBoard, join);
+  const removed = removedTab(source, source.panes[0]);
+  const hidden = removeTab(source, "a");
+  for (const replacement of [
+    { sourceIds: ["new-cycle"] },
+    { target: { kind: "agent", agentId: "renamed" } },
+  ]) {
+    const stale = structuredClone(hidden);
+    Object.assign(stale.groups[0].binding.entries[0], replacement);
+    assert.equal(canRestoreTab(stale, removed), false);
+    assert.equal(restoreRemovedTab(stale, removed), stale);
+  }
 });

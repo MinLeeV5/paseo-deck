@@ -191,3 +191,246 @@ test("a reconnect applies pending edits on top of host changes and ignores stale
     "offline-tab",
   ]);
 });
+
+test("unsupported hosts and permanent write failures isolate local from shared caches", async (t) => {
+  for (const supported of [false, true]) {
+    let board = addPane(emptyBoard, pane("shared")),
+      count = 0;
+    const sync = createDeckBoardSync({
+      hostId,
+      deviceId: "desk",
+      legacyBoard: null,
+      independent: () => addPane(emptyBoard, pane("local")),
+      current: () => board,
+      read: async () => ({ status: "unsupported" }),
+      write: async () => {
+        count++;
+        return { status: "invalid", error: "old host" };
+      },
+      publish: (b) => {
+        board = b;
+      },
+      status: () => {},
+      reportEditError: () => {},
+    });
+    t.after(() => sync.dispose());
+    if (supported)
+      sync.receive({
+        status: "ready",
+        revision: "0",
+        values: { sequence: 0, board, desktopLayout: true },
+      });
+    sync.edit((b) => addPane(b, pane("new")));
+    if (!supported) sync.receive({ status: "unsupported" });
+    await waitFor(() => board.panes[0]?.id === "local");
+    assert.deepEqual(
+      board.panes.map((p) => p.id),
+      ["local", "new"],
+    );
+    assert.equal(count, Number(supported));
+  }
+});
+
+test("shared resources strip private metadata, targets, and transient URLs", async () => {
+  const { shareBoard } = await import("../plugin/shared/board-sync.ts");
+  const b = addPane(
+    addPane(emptyBoard, {
+      ...pane("i", {
+        kind: "plugin",
+        pluginId: "p",
+        context: "workspace",
+        panelId: "p",
+        params: "PRIVATE",
+      }),
+      sharedUrl: "https://example.com/PRIVATE",
+    }),
+    {
+      ...pane("d", {
+        kind: "draft",
+        draftId: "d",
+        setup: { draft: "PRIVATE" },
+      }),
+      title: "PRIVATE",
+    },
+  );
+  assert.ok(!JSON.stringify(shareBoard(b)).includes("PRIVATE"));
+});
+test("old RPC read becomes a permanent compatibility error", async () => {
+  const { readDeckBoardRpc } = await import("../plugin/shared/board-sync.ts");
+  const result = readDeckBoardRpc.output.parse({
+    status: "ready",
+    revision: "1",
+    values: {
+      sequence: 2,
+      desktopLayout: true,
+      board: { ...emptyBoard, version: 2 },
+    },
+  });
+  assert.equal(result.status, "invalid");
+});
+
+test("confirm acknowledges the exact revision, rejects stale replays and disposes pending writes", async (t) => {
+  const host = createHost(t),
+    a = host.client("a"),
+    b = host.client("b");
+  const result = await a.confirm((board) => addPane(board, pane("new")));
+  assert.equal(result, "saved");
+  assert.equal(host.read().values.board.panes[0].id, "new");
+  assert.equal(await b.confirm((board) => board), "stale");
+  b.setOnline(false);
+  const pending = b.confirm((board) => addPane(board, pane("offline")));
+  b.dispose();
+  assert.equal(await pending, "disposed");
+});
+test("failed confirms release receipts and cannot bind later on reconnect", async (t) => {
+  const host = createHost(t),
+    client = host.client("offline");
+  client.setOnline(false);
+  const result = await Promise.race([
+    client.confirm((b) => addPane(b, pane("bad"))),
+    delay(400).then(() => "timeout"),
+  ]);
+  assert.equal(result, "rejected");
+  client.setOnline(true);
+  await delay(130);
+  assert.equal(host.read().values.board, null);
+});
+
+test("private workspace tabs keep their local targets after another device moves them to a free split", async (t) => {
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const { boardSchema } = await import("../plugin/shared/model.ts");
+  const { hideEntry, restoreEntry } = await import(
+    "../plugin/shared/workspace-actions.ts"
+  );
+  const host = createHost(t),
+    desk = host.client("desktop"),
+    mobile = host.client("phone");
+  const targets = [
+    { kind: "draft", draftId: "PRIVATE-a", setup: { model: "PRIVATE-model" } },
+    { kind: "browser", browserId: "PRIVATE-b" },
+  ];
+  const entries = targets.map((target, i) => ({
+    id: "e" + i,
+    sourceIds: ["s" + i],
+    pane: { ...pane("p" + i, target), deviceId: "desktop" },
+  }));
+  assert.equal(
+    await desk.confirm((b) =>
+      bindWorkspace(b, {
+        bindingId: "bind",
+        workspaceId: "workspace",
+        name: "Test",
+        groupId: "bound",
+        entries,
+        deviceId: "desktop",
+      }),
+    ),
+    "saved",
+  );
+  assert.deepEqual(
+    desk.board().panes.map((p) => p.target),
+    targets,
+  );
+  assert.ok(!JSON.stringify(host.read()).includes("PRIVATE"));
+  for (const [i, target] of targets.entries()) {
+    assert.equal(
+      await mobile.confirm((b) => moveTab(b, "p" + i, "free", i === 0)),
+      "saved",
+    );
+    assert.deepEqual(
+      desk.board().panes.find((p) => p.id === "p" + i).target,
+      target,
+    );
+    boardSchema.parse(desk.board());
+    assert.equal(
+      await desk.confirm((b) => hideEntry(b, "bind", "e" + i)),
+      "saved",
+    );
+    assert.deepEqual(desk.board().groups[0].binding.entries[i].target, target);
+    assert.equal(
+      await desk.confirm((b) => restoreEntry(b, "bind", "e" + i, hostId)),
+      "saved",
+    );
+    assert.equal(desk.board().panes.length, 2);
+    assert.ok(!JSON.stringify(host.read()).includes("PRIVATE"));
+  }
+});
+
+test("a newer subscription revision survives a failed confirmation with no edits left to retry", async (t) => {
+  const initial = {
+    status: "ready",
+    revision: "0",
+    values: { sequence: 0, board: emptyBoard, desktopLayout: true },
+  };
+  const remote = {
+    ...initial,
+    revision: "1",
+    values: {
+      ...initial.values,
+      sequence: 1,
+      board: addPane(emptyBoard, pane("other")),
+    },
+  };
+  let board = emptyBoard;
+  const client = createDeckBoardSync({
+    hostId,
+    deviceId: "A",
+    legacyBoard: null,
+    current: () => board,
+    publish: (b) => {
+      board = b;
+    },
+    status: () => {},
+    reportEditError: (e) => assert.fail(String(e)),
+    read: async () => remote,
+    write: async () => {
+      client.receive(remote);
+      throw Error("offline");
+    },
+  });
+  t.after(() => client.dispose());
+  client.receive(initial);
+  assert.equal(
+    await client.confirm((b) => addPane(b, pane("unacknowledged"))),
+    "rejected",
+  );
+  await client.refresh();
+  assert.deepEqual(
+    board.panes.map((p) => p.id),
+    ["other"],
+  );
+});
+
+test("two devices joining one workspace converge, and a namesake workspace can still bind", async (t) => {
+  const { bindWorkspace } = await import(
+    "../plugin/shared/workspace-binding.ts"
+  );
+  const host = createHost(t);
+  const first = host.client("first"),
+    second = host.client("second");
+  const join = (deviceId, workspaceId) => (board) =>
+    bindWorkspace(board, {
+      workspaceId,
+      deviceId,
+      bindingId: deviceId + workspaceId,
+      groupId: "g" + workspaceId,
+      name: "same",
+      entries: [],
+    });
+  const states = await Promise.all([
+    first.confirm(join("first", "one")),
+    second.confirm(join("second", "one")),
+  ]);
+  assert.deepEqual(states.sort(), ["saved", "stale"]);
+  assert.ok(host.conflicts() > 0);
+  assert.equal(host.read().values.board.groups.length, 1);
+  assert.equal(await second.confirm(join("second", "two")), "saved");
+  await waitFor(() => first.board().groups.length === 2);
+  assert.deepEqual(
+    first.board().groups.map((g) => g.binding.workspaceId),
+    ["one", "two"],
+  );
+  assert.deepEqual(first.board().groups, second.board().groups);
+});

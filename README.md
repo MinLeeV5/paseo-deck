@@ -5,7 +5,7 @@
 <p align="center"><strong>Agents, terminals, and files across workspaces, in one Paseo window.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/MinLeeV5/paseo-deck/releases/tag/v1.9.0"><img src="https://img.shields.io/badge/version-v1.9.0-1f6feb" alt="Version v1.9.0" /></a>
+  <a href="plugin/package.json"><img src="https://img.shields.io/badge/version-v1.10.0-1f6feb" alt="Version v1.10.0" /></a>
   <a href="plugin/paseo-plugin.json"><img src="https://img.shields.io/badge/Paseo-0.13.0%2B-0078D4" alt="Paseo 0.13.0 or later" /></a>
   <a href="#scope-and-compatibility"><img src="https://img.shields.io/badge/platform-desktop%20%2F%20Web%20%2F%20mobile-2DA44E" alt="Desktop, Web, and mobile" /></a>
 </p>
@@ -54,7 +54,7 @@ paseo plugin install git:MinLeeV5/paseo-deck:plugin
 
 The `:plugin` suffix selects the plugin directory inside the repository. Paseo downloads the source; no manual clone or dependency installation is needed.
 
-Releases use Semantic Versioning and matching Git tags. To select **v1.9.0** for the initial installation:
+You can pin a Git commit or an existing tag on the first installation. This example uses **v1.9.0**.
 
 ```bash
 paseo plugin install git:MinLeeV5/paseo-deck:plugin --ref v1.9.0
@@ -90,7 +90,7 @@ You can also right-click a workspace HTML file Tab and choose **在浏览器中�
 
 Double-click an existing resource to open it in the selected split. A resource already in Deck opens its existing Tab. Workspace rows use Paseo's animated ring for running and dots for unread, waiting for input, and failed states. A collapsed project shows the highest-priority status among its workspaces.
 
-Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. Archiving a workspace closes its Deck Tabs and automatically collapses any splits that become empty.
+Hover over a project or workspace row to reveal its actions. The **`···`** button, right-click, and **Shift+F10** open the same menu. After a workspace is archived, Deck removes its binding and all its Tabs across splits. Other workspaces keep their Tabs, and empty splits follow your layout preference. On hosts that support archive lookup, Deck also checks for missed archives when reconnecting.
 
 Agent Tabs overlay Paseo's native status on the workspace icon: a running spinner, a green unread dot, a yellow input / approval alert, or a red failure dot. Background Tabs update before their conversation is opened, and tooltips include the status. Read behavior comes from the native conversation; focusing a pending question or approval does not dismiss its alert.
 
@@ -102,13 +102,28 @@ Clicking a subagent in a Deck conversation opens it as a Tab in that conversatio
 
 ![Project and workspace tree alongside the selected workspace's Agents](assets/add-tab.png)
 
+## Follow an entire workspace in one split
+
+Hover over a workspace in Paseo’s left sidebar and click the small **Deck icon** to the left of Archive. Once the workspace is added, Deck opens at its split with the selected Tab in focus. For an empty workspace, focus moves to the split’s **＋** button. The action disappears once the workspace is bound. Its split number, such as `Deck 1`, stays below the workspace name. To add just one conversation, use **加入 Deck** on the Agent page.
+
+Deck combines the open main-area Tabs from all panes of that workspace. When an existing split contains only its Tabs, Deck reuses the split and preserves the selection. When the split also contains Tabs from other workspaces, only the selected workspace’s Tabs move into an empty or new split. If all eight slots are occupied and there is no suitable split, the layout stays unchanged.
+
+The sidebar action uses the host’s row menu integration, verified on Paseo 0.23.0 Web. If the icon is unavailable, open Command Center in that workspace and choose **将当前工作区加入 Deck**.
+
+- The workspace name appears in the split’s **···** menu under **在原工作区打开**. Select it to return to the original workspace. If syncing fails, the same menu offers **重试工作区同步**.
+- New Tabs appear at the end and preserve your selection and ordering. The bound split’s **＋** is scoped to that workspace. Use **··· → 添加到自由分屏** to add resources from another workspace.
+- Closing a followed Tab hides it in Deck. Restore it from **分屏操作 → 显示隐藏标签**. Closing and reopening it in the source workspace also brings it back. Drag a Tab into a free split to keep it as a manual Tab.
+- Select **×** or **··· → 从 Deck 移除工作区** to remove the binding and every Tab in that split, including manually added Tabs. Other splits keep their Tabs. The original workspace, Agents and terminals stay open. Use **继续编辑** to resume unsaved edits locally. Save before refreshing or quitting.
+- The device that added the workspace follows its Tabs. With sharing on, other devices use the last synced layout. An offline or loading source keeps its last snapshot until it can retry. Draft contents, unsaved edits and browser sessions stay on the device. Other devices may show a placeholder or a link back to the workspace.
+- Starting a binding requires a readable workspace layout, change subscriptions and cross-window locks. Individual resources can still be added without these capabilities. Mobile clients can view and manage existing bindings. To change the source, remove the binding and add it again on the new device.
+
 ## Mobile Deck
 
 Open **Paseo Deck** from the sidebar on iOS, Android, or a compact touch browser. The overview follows desktop split and Tab order. A green line marks each split’s active Tab. Tap **Deck** to locate a split on the layout map or tap a split name to collapse it. Collapsing, searching, and filtering only affect this view.
 
 **待处理** lists Agents waiting for input or approval and failed runs. Tap **逐个处理** to open each conversation in turn. Resolving a request advances to the next one. Tap **下一项** to skip a request and leave it pending. **运行中** shows Agents that are starting up or running.
 
-Search across Deck or filter by split, project, and resource type. Tap **＋** beside a split to add an existing resource there. Choose **仅从 Deck 移除** from a card’s **⋯** menu to remove it without affecting the original resource. You can undo this for a few seconds.
+Search across Deck or filter by split, project, and resource type. Tap **＋** beside a split to add an existing resource there. Choose **关闭当前 Tab** or **在 Deck 隐藏** from a card’s **⋯** menu. If the original split still exists, you can undo the removal for a few seconds.
 
 From the overview or a split, tap **＋ → Agent → 新建 Agent**. Choose a destination split, an existing workspace, and a model. The name is optional. Tap **创建并打开** to add the new Agent to that split and open the conversation in Deck. No prompt is sent until you send the first message.
 
@@ -116,7 +131,7 @@ Open **⋯** at the top right of the overview, a conversation, or a resource. Fr
 
 The menu also includes workspace scripts, external links, plugins, and Deck settings. Start a configured script to view its terminal in Deck. Mobile Web supports plugin buttons exposed by the host. Native clients can open the original workspace from the plugin menu. External targets depend on the device. Desktop editors require a compatible desktop client.
 
-**关闭当前 Tab** follows your Deck settings and may archive an Agent or stop a terminal. **关闭所有 Tab** asks for confirmation and removes Tabs across all splits, leaving conversations and terminals intact. Save file edits before closing.
+**关闭当前 Tab** and **关闭所有 Tab** remove Deck views immediately. Closing all Tabs affects all splits and keeps workspace bindings, conversations and terminals. Unsaved file edits remain available locally.
 
 Tap an Agent card to continue the same conversation in a drawer. With the `AgentChat` export in Paseo 0.20 and later, Deck uses the original conversation's draft, full composer, attachments, and permission prompts. Compatible older mobile Web builds can load the existing Web conversation panel. Other clients can read recent messages, send text, and receive replies through the Paseo SDK. Reopening the drawer restores the Deck draft from the current client session. The conversation header’s **⋯** menu includes **在原 workspace 打开** (Open in original workspace).
 
@@ -134,9 +149,9 @@ To share a desktop browser page, choose **同步此网页链接** in its Deck Ta
 
 The Agent composer shows an **加入 Deck** (Add to Deck) pill on desktop and mobile (mobile requires Paseo **0.20.0+**); it stays hidden for Agents already in Deck. Tapping it adds the current conversation to Deck and follows your setting to switch to the new Tab (on mobile, opening that Agent's Deck drawer) or stay on the page silently.
 
-On Paseo **0.16.0+**, you can also use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add the active Agent to the current split.
+On Paseo **0.16.0+**, use **将当前 Agent 加入 Deck** (Add the current Agent to Deck) in Command Center to add just that session using your split and navigation preferences.
 
-The native **New workspace** page has a **Deck** option, off by default. Choose a destination to add its first Agent automatically once creation succeeds. The workspace sidebar's **Deck badge** shows its split numbers (for example, `Deck 3` or `Deck 1, 3`) and follows dragged Tabs immediately. The layout is saved even before Deck is opened.
+The native **New workspace** page has a **Deck** option, off by default. Choose a destination to add just its first Agent, or select **整个工作区（独立分屏）** to bind the workspace as soon as it is created. Its first Agent then follows automatically. The workspace sidebar's **Deck badge** shows its split numbers (for example, `Deck 3` or `Deck 1, 3`) and follows dragged Tabs immediately. The layout is saved even before Deck is opened.
 
 Leave a new workspace's name empty to use its first Agent's conversation title once the first message is sent. Existing unnamed workspaces in Deck also recover automatically. Generated title changes stay in sync until you rename the workspace yourself.
 
@@ -180,9 +195,9 @@ Use **`··· → 排版`** for presets:
 | 四分屏（横向） | Four columns  |
 | 四宫格         | A 2 × 2 grid  |
 
-Presets redistribute existing Tabs and preserve their content instances, creating empty splits when needed. Vertical stacking and equal sizing are also available.
+Presets redistribute Tabs in free splits and keep bound splits intact. A preset with insufficient slots leaves the layout unchanged. Empty bindings still occupy a slot. At eight splits, free a slot before adding another workspace. Vertical stacking and equal sizing are also available.
 
-Closing Tabs removes their views and keeps the Agents and terminals. Closing a running or initializing Agent Tab asks for confirmation; the Agent continues running after its Tab closes. **关闭所有 Tab** closes the whole board after confirming running Tabs and checking unsaved content; canceling any confirmation keeps the entire batch. Tab context menus provide rename, copy, reload, and close-left/right/others actions where applicable; those batch actions stay within the clicked Tab's group. Agent Tabs also offer **归档 Agent**: after confirmation, it archives the Agent and closes all of its Tabs on the board, stopping any running task.
+Closing Tabs skips confirmation and keeps Agents and terminals running, even if older settings specified archiving or termination. **关闭所有 Tab** applies to the whole board. The context menu actions to close left, right or other Tabs apply only to the current split. To stop a task, explicitly select **归档 Agent** or **关闭终端**.
 
 ## Use workspace actions
 
@@ -226,9 +241,11 @@ Shortcuts act on the focused split and follow Paseo's configured bindings. These
 | `Shift+F10`                   | Open the focused Tab's context menu                |
 | `Esc`                         | Dismiss a menu or cancel a drag                    |
 
-On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Settings → Shortcuts → Paseo Deck**. Outside Deck, the desktop app uses `Ctrl+Tab` and `Ctrl+Shift+Tab` to switch workspaces. On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts, with unsaved-content checks still in effect.
+On Paseo 0.20 and later, you can customize the two Deck tab shortcuts under **Settings → Shortcuts → Paseo Deck**. Outside Deck, the desktop app uses `Ctrl+Tab` and `Ctrl+Shift+Tab` to switch workspaces. On Windows/Linux, creation, closing, and composer focus use Paseo's `Ctrl` bindings. Web closing defaults to `Alt+Shift+W` to avoid the browser's reserved shortcut. Dialogs and the add panel suspend board shortcuts.
 
 ## Scope and compatibility
+
+Workspace bindings use Board v3. Tabs from older layouts migrate as manual Tabs. Shared and independent layouts are stored separately. Upgrade clients on the same host together. Older writes are rejected. See the [workspace verification notes](docs/superpowers/plans/2026-12-30-workspace-deck-results.md).
 
 - One selected host, up to **8 splits**, with no limit on resource Tabs. The add panel reads up to 200 Agents and 200 workspaces.
 - Desktop splits were tested with matching daemon/client builds of **0.13.0, 0.14.0, and 0.15.4**, including the 0.15.4 Electron app on macOS.
@@ -264,6 +281,6 @@ After source changes, run the checks and `npm run reload:plugin`. Reload the plu
 
 The clean-build test copies the plugin without `node_modules` and compiles both entries with the installed Paseo compiler. It defaults to `/Applications/Paseo.app/Contents/Resources`; override with `PASEO_DECK_APP_RESOURCES` and use `PASEO_DECK_NODE` to select the Electron executable. Keep SDK data types derived from `@getpaseo/plugin/client`, so Git installs need no development dependencies.
 
-The demo prints an authenticated loopback URL. On macOS it reads `/Applications/Paseo.app/Contents/Resources/app-dist`; override with `PASEO_DECK_APP_DIST` and change the port with `PASEO_DECK_DEMO_PORT`. `PASEO_DECK_HOME` selects an isolated daemon. See [the harness](tools/demo.mjs) for all options.
+The demo prints an authenticated loopback URL. On macOS it reads `/Applications/Paseo.app/Contents/Resources/app-dist`; override with `PASEO_DECK_APP_DIST` and change the port with `PASEO_DECK_DEMO_PORT`. `PASEO_DECK_HOME` selects an isolated daemon. On newer local daemons the preview uses the owner socket reported by the CLI. See [the harness](tools/demo.mjs) for all options.
 
 Verification: [Tabs](TABS-RESULTS.md), [native Tab status](TAB-STATUS-RESULTS.md), [sidebar status counts](SIDEBAR-STATUS-RESULTS.md), [dragging to split](SPLIT-DRAG-RESULTS.md), [workspace actions and menus](ACTIONS-RESULTS.md), [Tab context menus](TAB-CONTEXT-RESULTS.md), and [Agent draft sync](DRAFT-SYNC-RESULTS.md). Measurements and test boundaries are in the [performance report](PERFORMANCE.md); see the [interaction design](design/INTERACTION-DESIGN.md) and [initial feasibility research](RESEARCH.md) for background.

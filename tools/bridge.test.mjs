@@ -145,6 +145,14 @@ test("Deck resolves its full bridge against the installed Paseo bundle", async (
     path,
     source,
   );
+  if (
+    source.includes(".SidebarWorkspaceArchiveButton=") &&
+    source.includes(".SidebarWorkspaceMenu=")
+  )
+    assert.ok(
+      Number.isInteger(ids.SidebarWorkspaceMenu),
+      "workspace row menu is available",
+    );
   for (const action of [
     "tab.menu.open",
     "tab.close-current",

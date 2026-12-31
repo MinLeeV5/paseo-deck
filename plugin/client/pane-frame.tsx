@@ -1,3 +1,6 @@
+import { workspaceStrip } from "../shared/workspace-strip";
+import { VirtualTab } from "./workspace-strip";
+import type { Board } from "../shared/model";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -12,7 +15,6 @@ import {
 } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { Pane, RelatedTabs, TabGroup, Target } from "../shared/model";
-import type { DeckPreferences } from "../shared/settings";
 import {
   createNativeWorkspaceRef,
   type NativeBridge,
@@ -41,6 +43,11 @@ import {
 
 export type Rect = { left: number; top: number; width: number; height: number };
 export const TabStrip = memo(function TabStrip({
+  board,
+  openWorkspace,
+  hideVirtual,
+  openBound,
+  mountKey,
   group,
   instanceId,
   panes,
@@ -59,9 +66,7 @@ export const TabStrip = memo(function TabStrip({
   active,
   maximized,
   onSelect,
-  onRunningChange,
   onClose,
-  onRemoveOnly,
   onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
@@ -73,8 +78,12 @@ export const TabStrip = memo(function TabStrip({
   onMaximize,
   onOpenSettings,
   onAnchor,
-  deckSettings,
 }: {
+  board: Board;
+  openWorkspace(): void;
+  hideVirtual(id: string): void;
+  openBound(target: Target): void;
+  mountKey(id: string): string;
   group: TabGroup;
   instanceId: string;
   panes: Pane[];
@@ -92,11 +101,8 @@ export const TabStrip = memo(function TabStrip({
   compact: boolean;
   active: boolean;
   maximized: boolean;
-  deckSettings: DeckPreferences;
   onSelect(id: string): void;
-  onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
-  onRemoveOnly(id: string): void;
   onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
@@ -171,7 +177,23 @@ export const TabStrip = memo(function TabStrip({
           style={{ flexGrow: 0, flexShrink: 1, minWidth: 0 }}
           contentContainerStyle={{ alignItems: "center", gap: 2 }}
         >
-          {panes.map((pane, index) => {
+          {workspaceStrip(board, group).map((row, index, all) => {
+            if (row.kind !== "tab")
+              return (
+                <VirtualTab
+                  key={"entry-" + row.entry.id}
+                  row={row}
+                  theme={theme}
+                  hide={() => hideVirtual(row.entry.id)}
+                  open={() =>
+                    row.kind === "locate" && row.entry.paneId
+                      ? onSelect(row.entry.paneId)
+                      : openWorkspace()
+                  }
+                />
+              );
+            const pane = panes.find((p) => p.id === row.id)!;
+            if (!pane) return null;
             const agent =
               pane.target.kind === "agent"
                 ? agents.find(
@@ -192,9 +214,9 @@ export const TabStrip = memo(function TabStrip({
               <Tab
                 key={pane.id}
                 pane={pane}
-                nativeTabId={`${instanceId}:${pane.id}`}
+                nativeTabId={`${instanceId}:${mountKey(pane.id)}`}
                 index={index}
-                tabCount={panes.length}
+                tabCount={all.length}
                 directory={directory}
                 title={
                   agent?.title ??
@@ -205,12 +227,9 @@ export const TabStrip = memo(function TabStrip({
                 bridge={bridge}
                 theme={theme}
                 compact={compact}
-                deckSettings={deckSettings}
                 onOpen={onOpen}
                 onSelect={onSelect}
-                onRunningChange={onRunningChange}
                 onClose={onClose}
-                onRemoveOnly={onRemoveOnly}
                 onCloseTerminal={onCloseTerminal}
                 onArchive={onArchive}
                 onArchiveWorkspace={onArchiveWorkspace}
@@ -231,6 +250,8 @@ export const TabStrip = memo(function TabStrip({
         />
       </View>
       <WorkspaceActions
+        boundWorkspace={group.binding?.workspaceId}
+        openBound={openBound}
         bridge={bridge}
         pane={panes.find((pane) => pane.id === group.activeTabId)}
         directory={directory}
@@ -251,7 +272,7 @@ export const TabStrip = memo(function TabStrip({
       />
       {onCloseGroup && (
         <IconButton
-          label="关闭分屏"
+          label={group.binding ? "从 Deck 移除工作区" : "关闭分屏"}
           icon="X"
           theme={theme}
           size={compact ? 30 : 26}
@@ -274,11 +295,8 @@ type TabProps = {
   bridge: NativeBridge;
   theme: PluginScreenProps["theme"];
   compact: boolean;
-  deckSettings: DeckPreferences;
   onSelect(id: string): void;
-  onRunningChange(id: string, running: boolean): void;
   onClose(id: string): void;
-  onRemoveOnly(id: string): void;
   onCloseTerminal(terminalId: string): Promise<void>;
   onArchive(agentId: string): Promise<void>;
   onArchiveWorkspace(tabId: string): Promise<void>;
@@ -374,11 +392,8 @@ const TabButton = memo(function TabButton({
   bridge,
   theme,
   compact,
-  deckSettings,
   onSelect,
-  onRunningChange,
   onClose,
-  onRemoveOnly,
   onCloseTerminal,
   onArchive,
   onArchiveWorkspace,
@@ -406,10 +421,6 @@ const TabButton = memo(function TabButton({
   const statusLabel = statusBucket ? statusLabels[statusBucket] : "";
   const modifiedLabel = modified ? "有未保存的更改" : "";
   const label = `${title} · ${pane.workspaceName}${statusLabel ? ` · ${statusLabel}` : ""}${modifiedLabel ? ` · ${modifiedLabel}` : ""}`;
-  useLayoutEffect(() => {
-    onRunningChange(pane.id, statusBucket === "running");
-    return () => onRunningChange(pane.id, false);
-  }, [onRunningChange, pane.id, statusBucket]);
   useEffect(
     () => describeControl(`split-tab-${pane.id}`, label),
     [pane.id, label],
@@ -425,9 +436,7 @@ const TabButton = memo(function TabButton({
       directory={directory}
       bridge={bridge}
       theme={theme}
-      deckSettings={deckSettings}
       onClose={onClose}
-      onRemoveOnly={onRemoveOnly}
       onCloseTerminal={onCloseTerminal}
       onArchive={onArchive}
       onArchiveWorkspace={onArchiveWorkspace}
@@ -621,7 +630,9 @@ const TabButton = memo(function TabButton({
         <Pressable
           testID={`split-close-tab-${pane.id}`}
           accessibilityRole="button"
-          accessibilityLabel={`关闭 Tab ${title}`}
+          accessibilityLabel={
+            pane.followedBy ? "在 Deck 隐藏 " + title : `关闭 Tab ${title}`
+          }
           tabIndex={selected ? 0 : -1}
           onPress={() => onClose(pane.id)}
           onFocus={() => setFocused(true)}

@@ -5,7 +5,7 @@ export const NATIVE_DECK_JOIN = "paseo-deck.join";
 export type NativeDeckJoin = {
   clientId: string;
   requestId: string;
-  destination: DeckDestination;
+  destination: DeckDestination | "workspace";
 };
 export function readNativeDeckJoin(
   metadata: Record<string, unknown> | undefined,
@@ -17,7 +17,8 @@ export function readNativeDeckJoin(
     typeof value.requestId === "string" &&
     (value.destination === "auto" ||
       value.destination === "current" ||
-      value.destination === "new")
+      value.destination === "new" ||
+      value.destination === "workspace")
     ? (value as NativeDeckJoin)
     : null;
 }
@@ -29,9 +30,10 @@ export function createNativeWorkspaceJoins(
   join: (
     agent: PaseoAgent,
     workspace: PaseoWorkspace,
-    destination: NativeDeckJoin["destination"],
+    destination: DeckDestination,
   ) => void,
   reportError: (error: unknown) => void,
+  bind?: (workspace: PaseoWorkspace) => void | Promise<void>,
 ) {
   const workspaces = new Map<string, PaseoWorkspace>();
   const agents = new Map<string, PaseoAgent>();
@@ -49,6 +51,15 @@ export function createNativeWorkspaceJoins(
       consumed.has(marker.requestId)
     )
       return;
+    if (marker.destination === "workspace") {
+      consumed.add(marker.requestId);
+      try {
+        void Promise.resolve(bind?.(workspace)).catch(reportError);
+      } catch (error) {
+        reportError(error);
+      }
+      return;
+    }
     const agent = [...agents.values()]
       .filter(
         (a) => a.workspaceId === workspaceId && !a.archivedAt && !a.background,

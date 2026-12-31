@@ -139,3 +139,29 @@ test("automatic join errors are reported once without retrying on every director
   observer.agent(agent("second"));
   assert.deepEqual(errors, ["Storage unavailable"]);
 });
+
+for (const first of ["agent", "workspace"]) {
+  test("workspace intent is consumed once, first " + first, () => {
+    const selected = {
+      clientId: "this-device",
+      requestId: "w1",
+      destination: "workspace",
+    };
+    const w = workspace({ metadata: { [NATIVE_DECK_JOIN]: selected } });
+    const ids = [];
+    const input = createNativeWorkspaceJoins(
+      "this-device",
+      assert.fail,
+      assert.fail,
+      (ws) => {
+        ids.push(ws.id);
+      },
+    );
+    if (first === "agent") input.agent(agent());
+    input.workspace(w);
+    assert.deepEqual(ids, ["workspace"]);
+    input.agent(agent());
+    input.workspace(w);
+    assert.deepEqual(ids, ["workspace"]);
+  });
+}

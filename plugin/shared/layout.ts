@@ -4,8 +4,10 @@ import {
   activateTab,
   addPane,
   moveTab,
+  promotePane,
   reconcileBoardLayout,
   resourceKey,
+  workspaceResourceKey,
   type Board,
   type DeckDestination,
   type Pane,
@@ -284,14 +286,17 @@ export function canSplitTab(
   groups: TabGroup[],
   tabId: string,
   targetGroupId: string,
+  keepEmpty = false,
 ): boolean {
   const source = groups.find((group) => group.tabIds.includes(tabId));
   const target = groups.find((group) => group.id === targetGroupId);
   return Boolean(
     source &&
       target &&
-      (source !== target || source.tabIds.length > 1) &&
-      groups.length + (source.tabIds.length > 1 ? 1 : 0) <= MAX_SPLITS,
+      (source !== target || source.binding || source.tabIds.length > 1) &&
+      groups.length +
+        (source.binding || keepEmpty || source.tabIds.length > 1 ? 1 : 0) <=
+        MAX_SPLITS,
   );
 }
 
@@ -304,7 +309,12 @@ export function splitTab(
   options?: { autoEqualize?: boolean; keepEmptySource?: boolean },
 ): Board {
   if (
-    !canSplitTab(board.groups, tabId, targetGroupId) ||
+    !canSplitTab(
+      board.groups,
+      tabId,
+      targetGroupId,
+      options?.keepEmptySource,
+    ) ||
     board.groups.some((group) => group.id === newGroupId)
   )
     return board;
@@ -410,20 +420,35 @@ export type ResolvedDeckDestination =
 
 export function resolveDeckDestination(
   board: Board,
-  candidate: { serverId: string; workspaceId: string; target?: Target },
+  candidate: {
+    serverId: string;
+    workspaceId: string;
+    target?: Target;
+    deviceId?: string;
+  },
   destination: DeckDestination,
   focusedGroupId?: string,
+  bindingId?: string,
 ): ResolvedDeckDestination {
+  const focus = board.groups.find((g) => g.id === focusedGroupId);
+  const free = board.groups.filter((g) => !g.binding);
   const currentGroup =
-    board.groups.find((group) => group.id === focusedGroupId) ??
-    board.groups[0];
+    focus && !focus.binding ? focus : (free[0] ?? board.groups[0]);
+  if (
+    bindingId &&
+    (focus?.binding?.id !== bindingId ||
+      focus.binding.workspaceId !== candidate.workspaceId)
+  )
+    throw new Error("目标工作区已变化，请重新选择。");
   if (candidate.target) {
-    const key = resourceKey({
-      serverId: candidate.serverId,
-      workspaceId: candidate.workspaceId,
-      target: candidate.target,
-    });
-    const duplicate = board.panes.find((item) => resourceKey(item) === key);
+    const device = candidate.deviceId ?? "";
+    const key = workspaceResourceKey(
+      { ...candidate, target: candidate.target },
+      device,
+    );
+    const duplicate = board.panes.find(
+      (item) => workspaceResourceKey(item, device) === key,
+    );
     if (duplicate) {
       const existingGroup = board.groups.find((group) =>
         group.tabIds.includes(duplicate.id),
@@ -436,6 +461,12 @@ export function resolveDeckDestination(
         };
     }
   }
+  if (bindingId) return { kind: "group", groupId: focus!.id };
+  if (!free.length) {
+    if (board.groups.length >= MAX_SPLITS)
+      throw new Error("请先腾出一个自由分屏");
+    return { kind: "new", groupId: currentGroup.id, horizontalRow: false };
+  }
   if (destination === "current")
     return { kind: "group", groupId: currentGroup.id };
   if (destination === "new")
@@ -443,7 +474,7 @@ export function resolveDeckDestination(
 
   if (currentGroup.tabIds.length === 0)
     return { kind: "group", groupId: currentGroup.id };
-  const emptyGroup = board.groups.find((group) => group.tabIds.length === 0);
+  const emptyGroup = free.find((group) => group.tabIds.length === 0);
   if (emptyGroup) return { kind: "group", groupId: emptyGroup.id };
 
   const limit = Math.min(MAX_SPLITS, autoSplitLimit(board));
@@ -467,7 +498,7 @@ export function resolveDeckDestination(
       )
       .map((pane) => pane.id),
   );
-  const matchingGroups = board.groups.filter((group) =>
+  const matchingGroups = free.filter((group) =>
     group.tabIds.some((tabId) => matchingTabs.has(tabId)),
   );
   if (matchingGroups.length > 0) {
@@ -497,6 +528,7 @@ export function addPaneToDestination(
   destination: DeckDestination,
   options?: {
     focusedGroupId?: string;
+    bindingId?: string;
     makeGroupId?: () => string;
     splitDirection?: Board["direction"];
   },
@@ -506,10 +538,21 @@ export function addPaneToDestination(
     pane,
     destination,
     options?.focusedGroupId,
+    options?.bindingId,
   );
   if (resolved.kind === "existing") {
     return {
-      board: activateTab(board, resolved.paneId),
+      board: activateTab(
+        options?.bindingId && options.focusedGroupId === resolved.groupId
+          ? {
+              ...board,
+              panes: board.panes.map((p) =>
+                p.id === resolved.paneId ? promotePane(p) : p,
+              ),
+            }
+          : board,
+        resolved.paneId,
+      ),
       paneId: resolved.paneId,
       groupId: resolved.groupId,
       createdGroup: false,
@@ -551,9 +594,7 @@ export function addPaneToDestination(
               : added.splitTree,
         }
       : added;
-  const opened = finalBoard.panes.find(
-    (item) => resourceKey(item) === resourceKey(pane),
-  )!;
+  const opened = finalBoard.panes.find((item) => item.id === pane.id)!;
   return {
     board: finalBoard,
     paneId: opened.id,
@@ -569,6 +610,7 @@ export function addPanesToDestination(
   panes: readonly Pane[],
   destination: DeckDestination,
   options?: {
+    bindingId?: string;
     focusedGroupId?: string;
     makeGroupId?: () => string;
     splitDirection?: Board["direction"];
@@ -620,13 +662,24 @@ export function addPanesToDestination(
   };
 }
 
+export function minimumSlots(board: Board) {
+  return (
+    board.groups.filter((g) => g.binding).length +
+    Number(board.groups.some((g) => !g.binding && g.tabIds.length))
+  );
+}
 export function applyLayoutPreset(
   board: Board,
   preset: LayoutPreset,
   focusedTabId?: string | null,
 ): Board {
   const count = preset === "two" ? 2 : preset === "three" ? 3 : 4;
-  const ordered = board.groups.flatMap((group) => group.tabIds);
+  if (count < minimumSlots(board)) return board;
+  const bindings = board.groups.filter((g) => g.binding);
+  const free = board.groups.filter((g) => !g.binding);
+  const slots = count - bindings.length;
+  const ordered = free.flatMap((group) => group.tabIds);
+  const movable = new Set(ordered);
   const consumed = new Set<string>();
   const units: string[][] = [];
   for (const tabId of ordered) {
@@ -653,18 +706,20 @@ export function applyLayoutPreset(
             .map((value) => value.id),
         ]
       : [tabId];
-    const fresh = [...new Set(unit)].filter((id) => !consumed.has(id));
+    const fresh = [...new Set([...unit, tabId])].filter(
+      (id) => movable.has(id) && !consumed.has(id),
+    );
     fresh.forEach((id) => consumed.add(id));
     if (fresh.length) units.push(fresh);
   }
   const active = new Set(board.groups.map((group) => group.activeTabId));
-  const usedIds = new Set<string>();
+  const usedIds = new Set(bindings.map((g) => g.id));
   let offset = 0;
-  const groups: TabGroup[] = Array.from({ length: count }, (_unused, index) => {
-    const take = Math.ceil((units.length - offset) / (count - index));
+  const groups: TabGroup[] = Array.from({ length: slots }, (_unused, index) => {
+    const take = Math.ceil((units.length - offset) / (slots - index));
     const tabIds = units.slice(offset, offset + take).flat();
     offset += take;
-    let id = board.groups[index]?.id ?? `group-${preset}-${index}`;
+    let id = free[index]?.id ?? `group-${preset}-${index}`;
     while (usedIds.has(id)) id += "-next";
     usedIds.add(id);
     return {
@@ -676,6 +731,7 @@ export function applyLayoutPreset(
           : (tabIds.find((id) => active.has(id)) ?? tabIds[0] ?? null),
     };
   });
+  for (const g of bindings) groups.splice(board.groups.indexOf(g), 0, g);
   return {
     ...board,
     groups,

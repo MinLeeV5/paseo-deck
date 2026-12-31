@@ -232,14 +232,14 @@ test("settings sync falls back to local mode on unsupported hosts", async () => 
   sync.dispose();
 });
 
-test("close confirmation rules honor running-only, always, never, and remove-running toggles", () => {
+test("ordinary close ignores legacy confirmation settings, explicit host actions honor their policy", () => {
   const runningOnly = {
     confirmRemoveRunningAgentTab: true,
     destructiveCloseConfirmation: "running_only",
   };
   assert.equal(
     shouldConfirmCloseAction("remove_agent", true, runningOnly),
-    true,
+    false,
   );
   assert.equal(
     shouldConfirmCloseAction("remove_agent", false, runningOnly),

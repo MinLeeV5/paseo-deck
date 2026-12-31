@@ -17,7 +17,7 @@ import {
   Tint,
 } from "./home-controls";
 import { mobileCardKind } from "../../shared/mobile-deck";
-import type { Board } from "../../shared/model";
+import type { Board, WorkspaceBinding } from "../../shared/model";
 import { DeckIcon } from "../deck-icon";
 import { MobileResourceIcon } from "./resource-icon";
 import {
@@ -25,6 +25,7 @@ import {
   type HomeView,
   type HomeItem,
   type HomeResult,
+  type VirtualItem,
 } from "./home-model";
 import {
   MobileAction,
@@ -50,7 +51,13 @@ type HomeProps = {
   result: HomeResult;
   onView(value: HomeView): void;
   onAdd(groupId: string): void;
-  onMore(): void;
+  onMore(groupId?: string): void;
+  onVirtual(
+    binding: WorkspaceBinding,
+    row: VirtualItem,
+    action: "open" | "hide",
+  ): void;
+  onRecovery?: () => void;
   onOpen(item: HomeItem): void;
   onActions(id: string): void;
   onReview(ids: string[]): void;
@@ -60,6 +67,7 @@ type HomeProps = {
 function HomeRow({
   item,
   active,
+  binding,
   first,
   last,
   dirty,
@@ -71,6 +79,7 @@ function HomeRow({
 }: Pick<HomeProps, "hostId" | "theme" | "onOpen" | "onActions"> & {
   item: HomeItem;
   active: boolean;
+  binding?: WorkspaceBinding;
   first: boolean;
   last: boolean;
   dirty: boolean;
@@ -201,6 +210,7 @@ function HomeRow({
                 {identity.workspaceName}
               </Text>
               {type ? " · " + type : ""}
+              {binding && (item.pane.followedBy ? " · 跟随" : " · 手动保留")}
             </Text>
           </View>
           {!!status && (
@@ -252,6 +262,8 @@ export function MobileHome({
   onActions,
   onAdd,
   onMore,
+  onVirtual,
+  onRecovery,
   onReview,
   isDirty,
 }: HomeProps) {
@@ -427,7 +439,7 @@ export function MobileHome({
               label="更多操作"
               icon="Ellipsis"
               testID="mobile-deck-more"
-              onPress={onMore}
+              onPress={() => onMore()}
             />
           </>
         )}
@@ -443,6 +455,15 @@ export function MobileHome({
         />
       )}
       {error}
+      {onRecovery && (
+        <MobileAction
+          theme={theme}
+          label="有未保存内容 · 继续编辑"
+          testID="mobile-recover-files"
+          icon="FilePen"
+          onPress={onRecovery}
+        />
+      )}
       <SectionList
         key={JSON.stringify([
           view.status,
@@ -460,7 +481,9 @@ export function MobileHome({
         ]}
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={(item) => item.pane.id}
+        keyExtractor={(item) =>
+          "entry" in item ? "entry:" + item.entry.id : "pane:" + item.pane.id
+        }
         ListHeaderComponent={
           <>
             {!searching && !!scope && (
@@ -527,7 +550,7 @@ export function MobileHome({
             <Pressable
               testID={`mobile-split-${section.key}`}
               accessibilityRole="button"
-              accessibilityLabel={`分屏 ${section.index + 1}，${section.count} 项`}
+              accessibilityLabel={`分屏 ${section.index + 1}，${section.count} 项${section.binding ? "，已绑定 " + section.binding.name : ""}`}
               aria-expanded={!section.folded}
               disabled={searching}
               onPress={() =>
@@ -545,13 +568,16 @@ export function MobileHome({
             >
               <SplitGlyph board={board} id={section.key} theme={theme} />
               <Text
+                numberOfLines={1}
                 style={{
+                  flexShrink: 1,
                   color: colors.foreground,
                   fontSize: 14,
                   fontWeight: "600",
                 }}
               >
                 分屏 {section.index + 1}
+                {section.binding && " · 已绑定 " + section.binding.name}
               </Text>
               <View
                 style={{
@@ -574,6 +600,15 @@ export function MobileHome({
                 />
               )}
             </Pressable>
+            {section.binding && !searching && (
+              <MobileIconAction
+                theme={theme}
+                label={section.binding.name + " 的操作"}
+                icon="Ellipsis"
+                testID={`mobile-binding-${section.key}`}
+                onPress={() => onMore(section.key)}
+              />
+            )}
             {canEdit && !searching && (
               <MobileIconAction
                 theme={theme}
@@ -590,26 +625,62 @@ export function MobileHome({
             <MobileAction
               theme={theme}
               disabled={!canEdit}
-              label="添加到空分屏"
+              label={
+                section.binding
+                  ? "添加到 " + section.binding.name
+                  : "添加到空分屏"
+              }
               icon="Plus"
               onPress={() => add(section.key)}
             />
           ) : null
         }
-        renderItem={({ item, section, index }) => (
-          <HomeRow
-            item={item}
-            first={index === 0}
-            last={index === section.data.length - 1}
-            theme={theme}
-            active={section.activeTabId === item.pane.id}
-            hostId={hostId}
-            onOpen={onOpen}
-            onActions={onActions}
-            dirty={isDirty(item)}
-            large={large}
-          />
-        )}
+        renderItem={({ item, section, index }) =>
+          "entry" in item ? (
+            <View style={[s.row, { paddingHorizontal: 4 }]}>
+              <View style={s.fill}>
+                <MobileAction
+                  theme={theme}
+                  icon="ArrowUpRight"
+                  testID={`mobile-${item.kind}-${item.entry.id}`}
+                  label={
+                    item.kind === "locate"
+                      ? `${board.panes.find((p) => p.id === item.entry.paneId)?.title || "定位"} ↗ Deck ${item.number}`
+                      : item.entry.reason === "device"
+                        ? "仅来源设备可用 · 在原工作区打开"
+                        : "在原工作区打开"
+                  }
+                  onPress={() => onVirtual(section.binding!, item, "open")}
+                />
+              </View>
+              {canEdit && (
+                <MobileIconAction
+                  theme={theme}
+                  icon="EyeOff"
+                  label="在 Deck 隐藏入口"
+                  onPress={() => onVirtual(section.binding!, item, "hide")}
+                />
+              )}
+            </View>
+          ) : (
+            <HomeRow
+              binding={section.binding}
+              item={item}
+              first={index === 0 || "entry" in section.data[index - 1]}
+              last={
+                index === section.data.length - 1 ||
+                "entry" in section.data[index + 1]
+              }
+              theme={theme}
+              active={section.activeTabId === item.pane.id}
+              hostId={hostId}
+              onOpen={onOpen}
+              onActions={onActions}
+              dirty={isDirty(item)}
+              large={large}
+            />
+          )
+        }
         ListEmptyComponent={
           !error ? (
             <View style={{ alignItems: "center", paddingTop: 26 }}>

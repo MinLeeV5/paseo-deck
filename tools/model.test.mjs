@@ -275,7 +275,7 @@ test("v1 layouts migrate one window per group without losing resource state", ()
     direction: "column",
     ratio: 0.63,
   });
-  assert.equal(result.version, 2);
+  assert.equal(result.version, 3);
   assert.deepEqual(result.panes, resources);
   assert.deepEqual(
     result.groups.map((group) => group.tabIds),

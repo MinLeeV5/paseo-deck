@@ -54,6 +54,8 @@ export default function contribute(client: PluginClientContext) {
   function SidebarOnHost(props: PluginSidebarItemProps) {
     useEffect(() => {
       settingsSync.connect(props.host.id);
+      // The native workspace badge can be hidden independently of the action.
+      nativeEntries.connect(props.host.id);
       sync.connect(props.host.id);
     }, [props.host.id]);
     return <DeckSidebarItem {...props} />;
@@ -115,14 +117,14 @@ export default function contribute(client: PluginClientContext) {
         });
     },
   });
-  const removeNativeEntries = installNativeDeckEntries(
+  const nativeEntries = installNativeDeckEntries(
     client,
     sync.connect,
     settingsSync.connect,
   );
   return () => {
     removePluginListIcon();
-    removeNativeEntries();
+    nativeEntries.dispose();
     sync.dispose();
     settingsSync.dispose();
     disposeNativeSubagentNavigation();

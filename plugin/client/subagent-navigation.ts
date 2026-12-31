@@ -1,3 +1,4 @@
+import { addPaneToDestination } from "../shared/layout.ts";
 import {
   activateTab,
   addPane,
@@ -60,6 +61,32 @@ export function openSubagentTab(
     (item) => resourceKey(item) === resourceKey(pane),
   );
   const tabId = existing?.id ?? pane.id;
+  if (board.groups.some((g) => g.binding)) {
+    const dest =
+      options?.target === "adjacent_split"
+        ? [board.groups[sourceIndex + 1], board.groups[sourceIndex - 1]].find(
+            (g) => g && !g.binding,
+          )
+        : group;
+    const result = addPaneToDestination(
+      board,
+      pane,
+      dest ? "current" : board.groups.length >= 8 ? "current" : "new",
+      {
+        focusedGroupId: dest?.id,
+        makeGroupId: options?.makeGroupId,
+        bindingId:
+          dest?.binding?.workspaceId === pane.workspaceId
+            ? dest.binding.id
+            : undefined,
+      },
+    );
+    return {
+      board: result.board,
+      tabId: result.paneId,
+      groupId: result.groupId,
+    };
+  }
   if (options?.target === "adjacent_split") {
     if (existing) {
       const existingGroup = board.groups.find((item) =>
