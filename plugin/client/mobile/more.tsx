@@ -301,7 +301,7 @@ export function MobileMore(props: MoreProps) {
           </>
         );
       case "scripts":
-        return workspace?.scripts.length ? (
+        return workspace?.scripts?.length ? (
           <WorkspaceScripts
             hostId={host.id}
             theme={theme}
@@ -402,7 +402,7 @@ export function MobileMore(props: MoreProps) {
                 icon="Play"
                 testID="mobile-more-scripts"
                 sub
-                disabled={!canEdit || !workspace?.scripts.length}
+                disabled={!canEdit || !workspace?.scripts?.length}
                 onPress={() => setPage("scripts")}
               />
             )}

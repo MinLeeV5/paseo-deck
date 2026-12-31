@@ -54,6 +54,10 @@ import {
 } from "./panels";
 import { AgentHeader, AgentPager, useAgentHeader } from "./agent-focus";
 import { agentTabIds } from "./agent-navigation";
+import {
+  scheduleOriginalNavigation,
+  type OriginalTarget,
+} from "./original-navigation";
 import { MobilePicker } from "./picker";
 import {
   MobileAction,
@@ -268,8 +272,10 @@ function MobileHostDeck({
       : undefined;
   const menuWorkspaceId =
     menuItem?.pane.workspaceId ?? menuGroup?.binding?.workspaceId;
-  const openGroupMenu = (group: TabGroup) =>
+  const openGroupMenu = (group: TabGroup) => {
+    setError(null);
     setSheet({ type: "more", groupId: group.id, id: group.activeTabId });
+  };
   const activeKey = activeCard ? localCardKey(activeCard) : "";
   const resourceOpen =
     drawer?.type === "resource" && activeCard !== null && !loadingWebBridge;
@@ -289,6 +295,43 @@ function MobileHostDeck({
     setSheet(null);
     setError(null);
   }, []);
+  const [pendingOpen, setPendingOpen] = useState<OriginalTarget | null>(null);
+  function openInPaseo(target: OriginalTarget) {
+    closeDrawer();
+    setPendingOpen((pending) => pending ?? target);
+  }
+  // A press only queues the state updates. Let React unmount the sheet and
+  // embedded chat before Paseo removes this screen and mounts its own chat.
+  useEffect(() => {
+    if (!pendingOpen) return;
+    if (drawer || sheet) {
+      setPendingOpen(null);
+      return;
+    }
+    return scheduleOriginalNavigation(
+      navigation,
+      host.id,
+      pendingOpen,
+      (error) => {
+        setPendingOpen(null);
+        if (error) setError(error);
+      },
+    );
+  }, [pendingOpen, drawer, sheet, navigation, host.id]);
+  const commit = useCallback(
+    (update: BoardEdit, close = true) => {
+      setError(null);
+      try {
+        const next = editBoard(host.id, update);
+        if (close) closeDrawer();
+        return next;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : String(reason));
+        return false;
+      }
+    },
+    [host.id, closeDrawer],
+  );
   const parent = drawer?.type === "resource" ? drawer.parent : undefined;
   const backToParent = useCallback(
     (parent: MobileCard) => {
@@ -297,10 +340,10 @@ function MobileHostDeck({
       );
       setError(null);
       if (canEdit && tab)
-        editBoard(host.id, (current) => activateTab(current, tab.pane.id));
+        commit((current) => activateTab(current, tab.pane.id), false);
       setDrawer({ type: "resource", card: parent, tabId: tab?.pane.id });
     },
-    [items, canEdit, host.id],
+    [items, canEdit, commit],
   );
   const back = useCallback(() => {
     if (sheet) return closeSheet();
@@ -341,17 +384,6 @@ function MobileHostDeck({
     back();
   }
 
-  function commit(update: BoardEdit, close = true) {
-    setError(null);
-    try {
-      const next = editBoard(host.id, update);
-      if (close) closeDrawer();
-      return next;
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-      return false;
-    }
-  }
   function addCards(selected: MobileCard[], openCreated = false) {
     if (!selected.length || sheet?.type !== "add" || !canEdit) return false;
     const destination = sheet.destination;
@@ -405,7 +437,7 @@ function MobileHostDeck({
     review?: string[],
   ) {
     closeSheet();
-    if (canEdit) editBoard(host.id, (current) => activateTab(current, pane.id));
+    if (canEdit) commit((current) => activateTab(current, pane.id), false);
     setDrawer(
       card
         ? { type: "resource", card, tabId: pane.id, parent, review }
@@ -470,13 +502,9 @@ function MobileHostDeck({
   }, [activeGroup?.id]);
   const activeAgentId =
     activeCard?.target.kind === "agent" ? activeCard.target.agentId : undefined;
-  const openAgent = navigation?.openAgent;
-  const openOriginal =
-    activeAgentId && openAgent
-      ? () => {
-          closeDrawer();
-          openAgent({ agentId: activeAgentId, serverId: host.id });
-        }
+  const originalAgentAction = (agentId?: string) =>
+    agentId && navigation?.openAgent
+      ? () => openInPaseo({ agentId })
       : undefined;
 
   function openNativeTarget(
@@ -513,10 +541,7 @@ function MobileHostDeck({
       }
     }
     if (card) setDrawer({ type: "resource", card, parent });
-    else if (navigation?.openWorkspace) {
-      closeDrawer();
-      navigation.openWorkspace({ workspaceId, serverId: host.id });
-    }
+    else if (navigation?.openWorkspace) openInPaseo({ workspaceId });
   }
   function updateFileDraft(
     update: (previous: FileDraft | undefined) => FileDraft | undefined,
@@ -551,10 +576,7 @@ function MobileHostDeck({
     const existing = item.entry.paneId && items.get(item.entry.paneId);
     if (existing) openCard(existing.pane, existing.card);
     else if (navigation?.openWorkspace)
-      navigation.openWorkspace({
-        workspaceId: binding.workspaceId,
-        serverId: host.id,
-      });
+      openInPaseo({ workspaceId: binding.workspaceId });
     else toast.error("请在来源设备上打开原工作区。");
   }
   function restoreHidden(entry: SourceEntry) {
@@ -683,13 +705,7 @@ function MobileHostDeck({
   }
   const openWorkspace =
     menuWorkspaceId && navigation?.openWorkspace
-      ? () => {
-          closeDrawer();
-          navigation.openWorkspace({
-            workspaceId: menuWorkspaceId,
-            serverId: host.id,
-          });
-        }
+      ? () => openInPaseo({ workspaceId: menuWorkspaceId })
       : undefined;
   const originalAgent =
     menuItem?.pane.target.kind === "agent"
@@ -752,7 +768,10 @@ function MobileHostDeck({
             ) ?? board.groups[0],
           )
         }
-        onActions={(id) => setSheet({ type: "card", id })}
+        onActions={(id) => {
+          setError(null);
+          setSheet({ type: "card", id });
+        }}
         onReview={reviewCards}
         isDirty={({ card }) => !!card && !!fileDrafts[localCardKey(card)]}
         error={
@@ -854,14 +873,8 @@ function MobileHostDeck({
               : undefined
           }
           onOriginal={
-            originalAgent && openAgent
-              ? () => {
-                  closeDrawer();
-                  openAgent({ agentId: originalAgent, serverId: host.id });
-                }
-              : menuGroup.binding
-                ? undefined
-                : openWorkspace
+            originalAgentAction(originalAgent) ??
+            (menuGroup.binding ? undefined : openWorkspace)
           }
           onWorkspace={openWorkspace}
           onSwitch={
@@ -1060,11 +1073,9 @@ function MobileHostDeck({
                 theme={theme}
                 label="在原工作区打开"
                 icon="ArrowUpRight"
-                onPress={() => {
-                  const { workspaceId } = drawer.pane;
-                  closeDrawer();
-                  navigation.openWorkspace({ workspaceId, serverId: host.id });
-                }}
+                onPress={() =>
+                  openInPaseo({ workspaceId: drawer.pane.workspaceId })
+                }
               />
             )}
             {canEdit && items.has(drawer.pane.id) && (
@@ -1159,7 +1170,7 @@ function MobileHostDeck({
                         theme={theme}
                         webBridge={webBridge}
                         onClose={closeDrawer}
-                        onOpenOriginal={openOriginal}
+                        onOpenOriginal={originalAgentAction(activeAgentId)}
                         onOpenTarget={openNativeTarget}
                       />
                     )
